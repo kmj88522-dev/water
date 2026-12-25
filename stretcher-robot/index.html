@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>들것 이송 로봇</title>
+<meta name="claude:search" content="네 다리에 바퀴가 달린 로봇이 환자를 들것에 눕혀 태우고 훈련 코스를 달리는 3D 물리 시뮬레이터. 자율주행을 보거나 키보드와 조이스틱으로 직접 몰면서 방지턱, 언덕, 자갈밭, 계단을 지난다. 유니트리형과 아틀라스형 로봇, 환자 체중, 서스펜션, 노면을 바꾸고 환자가 느끼는 진동을 잰다. Wheeled quadruped stretcher robot driving simulator.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="로봇이 달리는 3D 훈련장. 끌어서 시점을 돌린다"></canvas>
+
+<header>
+  <div class="card title"><h1>들것 이송 로봇</h1><p id="zone" aria-live="polite">불러오는 중</p></div>
+  <div class="card tools">
+    <label class="pick"><span class="sr">시점</span>
+      <select id="camera"><option value="chase">뒤에서 따라가기</option><option value="side">옆에서</option><option value="free">자유 시점</option><option value="top">위에서</option><option value="patient">환자 시점</option></select></label>
+    <button id="night" aria-pressed="false">야간</button>
+    <button id="pause" aria-pressed="false">멈춤</button>
+    <button id="open" aria-expanded="false" aria-controls="panel">설정</button>
+  </div>
+</header>
+
+<aside id="panel" class="card" hidden aria-label="설정">
+  <div class="set" id="controls"></div>
+  <div class="acts"><button id="push">옆에서 밀기</button><button id="recover">일으켜 세우기</button><button id="restart">처음부터</button></div>
+  <h2>주행 기록</h2>
+  <p id="norec">병원까지 가면 여기에 남습니다. 서스펜션을 바꿔 두 번 달리면 차이를 볼 수 있습니다.</p>
+  <table id="records" hidden><thead><tr><th>구성</th><th>시간</th><th>평균 진동</th><th>최대 기울기</th></tr></thead><tbody></tbody></table>
+  <h2>조작</h2>
+  <dl id="keys"></dl>
+  <p class="note">로봇은 두 회사의 공개된 형태를 참고해 새로 만든 모형이며 실제 제원과 다릅니다. 진동 등급은 ISO 2631-1의 승차감 구간을 따르되 주파수 가중을 하지 않은 근사값이라 의료 판단에 쓸 수 없습니다.</p>
+</aside>
+
+<div id="toast" class="card" role="status" hidden></div>
+<div id="stick" aria-hidden="true"><i></i></div>
+
+<footer>
+  <nav id="stations" aria-label="구간 바로가기"></nav>
+  <div class="card dock">
+    <button id="auto" class="main" aria-pressed="false">자율주행</button>
+    <div class="num"><b id="speed">0.0</b><span>km/h</span></div>
+    <div class="num feel"><b id="rms">0.00</b><span>m/s² 환자 진동</span><em id="feel">편안함</em></div>
+    <div class="num"><b id="tilt">0.0</b><span>도 들것 기울기</span></div>
+    <svg id="loads" viewBox="0 0 132 78" role="img" aria-label="바퀴별 접지력"></svg>
+    <canvas id="chart" role="img" aria-label="최근 10초 동안 바퀴와 환자가 받은 진동"></canvas>
+  </div>
+</footer>
+
+<div id="boot"><p>훈련장을 준비하고 있습니다</p><progress id="bar" max="5" value="0"></progress></div>
+
+<script src="course.js"></script>
+<script src="sim.js"></script>
+<script src="vendor/three.min.js" defer></script>
+<script src="vendor/rapier3d.js" defer></script>
+<script src="view.js" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>
