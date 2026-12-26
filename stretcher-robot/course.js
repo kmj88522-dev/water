@@ -114,7 +114,7 @@
     box({ size: [L - 0.15, 0.3, 1.7], pos: [cx - 0.08, a.deck - 0.27, a.z], mat: 'amb', hidden: true });
     // 바닥 끝의 경사판: 보조 바퀴가 걸리지 않고 올라탄다
     const lip = [];
-    for (const z of [-0.8, 0.8]) lip.push([a.edge, a.deck, a.z + z], [a.edge + 0.05, a.deck - 0.015, a.z + z], [a.edge, a.deck - 0.1, a.z + z], [a.edge + 0.05, a.deck - 0.05, a.z + z]);
+    for (const z of [-0.8, 0.8]) lip.push([a.edge, a.deck, a.z + z], [a.edge + 0.03, a.deck - 0.015, a.z + z], [a.edge, a.deck - 0.1, a.z + z], [a.edge + 0.03, a.deck - 0.05, a.z + z]);
     hull({ pts: lip, mat: 'amb', hidden: true, mu: 0.8 });
     for (const s of [-1, 1]) box({ size: [L, 1.6, 0.06], pos: [cx, a.deck + 0.8, a.z + s * 0.83], mat: 'amb', hidden: true });
     box({ size: [0.06, 1.6, 1.7], pos: [a.front - 0.03, a.deck + 0.8, a.z], mat: 'amb', hidden: true });

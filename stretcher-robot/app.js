@@ -25,7 +25,7 @@
   if (!ROBOTS[opt.robot]) opt.robot = 'unitree';
 
   const warn = console.warn; console.warn = () => {}; // Rapier 초기화 안내 문구 숨김
-  if (saved.v !== 2) delete opt.height; // 다리 구조가 바뀌어 예전 높이는 쓰지 않는다
+  if (saved.v !== 3) delete opt.height; // 다리 구조가 바뀌어 예전 높이는 쓰지 않는다
   const sim = SIM.createSim(RAPIER, COURSE, { ...opt, pose: COURSE.stations[0] });
   console.warn = warn;
   await progress(4);
@@ -33,19 +33,19 @@
   try { view = createView(THREE, $('view'), sim, COURSE); } catch (e) { console.error(e); return fail('3D 화면(WebGL)을 쓸 수 없습니다. 브라우저의 하드웨어 가속을 켜 주세요.'); }
   const pilot = SIM.createPilot(COURSE);
   const S = sim.state, set = sim.settings;
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ v: 2, sim: Object.fromEntries(keep.map((k) => [k, set[k]])), ui, records })); } catch { /* 무시 */ } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ v: 3, sim: Object.fromEntries(keep.map((k) => [k, set[k]])), ui, records })); } catch { /* 무시 */ } };
 
   // ---------- 설정창 ----------
   const defs = [
     { k: 'robot', t: '로봇', o: [['unitree', '유니트리형'], ['atlas', '아틀라스형']] },
     { k: 'active', t: '서스펜션', o: [[true, '능동 수평'], [false, '단단히 고정']], h: '고정하면 다리가 뻣뻣한 스프링이 되어 노면이 그대로 전해집니다.' },
-    { k: 'skid', t: '선회 방식', o: [[false, '네 바퀴 조향'], [true, '미끄러짐']], h: '미끄러짐은 실제 유니트리처럼 조향축 없이 바퀴를 끌며 돕니다.' },
+    { k: 'skid', t: '선회 방식', o: [[false, '네 바퀴 조향'], [true, '미끄러짐']], h: '바퀴는 최대 22도만 꺾이고 나머지는 좌우 속도 차로 돕니다. 미끄러짐은 전혀 꺾지 않고 끌며 돕니다.' },
     { k: 'mu', t: '노면', o: [[1, '마름'], [0.6, '젖음'], [0.2, '빙판']] },
     { k: 'patientMass', t: '환자 체중', r: [40, 140, 5], f: (v) => `${v} kg` },
-    { k: 'height', t: '들것 자세 차체 높이', r: [0.46, 0.74, 0.01], f: (v) => `${Math.round(v * 100)} cm` },
+    { k: 'height', t: '들것 자세 차체 높이', r: [0.4, 0.62, 0.01], f: (v) => `${Math.round(v * 100)} cm` },
     { k: 'vmax', t: '최고 속도', r: [0.5, 4, 0.1], f: (v) => `${(v * 3.6).toFixed(1)} km/h` },
     { k: 'strapped', t: '안전벨트', c: 1 },
-    { k: 'lean', t: '가감속 기울임 보정', c: 1 },
+    { k: 'lean', t: '코너에서 몸 기울이기', c: 1 },
     { k: 'arrows', t: '접지력 화살표', c: 1, ui: 1 },
     { k: 'slow', t: '느린 재생', c: 1, ui: 1 },
   ];
@@ -116,7 +116,7 @@
     t.hidden = false;
   }
   function hideToast(kind) { if (!kind || kind === toastFor) { $('toast').hidden = true; toastFor = ''; } }
-  function visit(s) { set.form = s.form || 'bed'; place(s, s.next); }
+  function visit(s) { set.form = s.form || pilot.form; place(s, s.next); }
   function restart() { sim.resetProps(); visit(COURSE.stations[0]); setAuto(true); setPaused(false); }
 
   $('stations').innerHTML = COURSE.stations.map((s, i) => `<button data-i="${i}">${s.name}</button>`).join('');
@@ -154,11 +154,13 @@
   $('forms').innerHTML = Object.entries(FORMS).map(([k, f]) => `<button data-f="${k}">${f.name}</button>`).join('');
   function setForm(k) {
     if (S.load || S.fallen) return;
-    S.dock = false; if (auto) setAuto(false);
-    const p = sim.robot.base.translation(), G = COURSE.GATE, L = COURSE.lift;
+    S.dock = false; const p = sim.robot.base.translation(), G = COURSE.GATE, L = COURSE.lift;
     if (k !== 'low' && Math.abs(p.x - G.x) < G.len / 2 + 1.1 && Math.abs(p.z - COURSE.LANE.C) < 2.2) return toast('room', '지금은 일어설 수 없습니다', '머리 위가 막혀 있습니다. 틈을 빠져나온 뒤 바꿔 주세요.', [['닫기', () => hideToast()]]);
     if (k !== 'chair' && Math.abs(p.x - L.x) < 1.2 && p.z > L.z - 1) return toast('room', '지금은 눕힐 수 없습니다', '승강기 안이 좁습니다. 뒤로 나온 뒤 바꿔 주세요.', [['닫기', () => hideToast()]]);
-    hideToast('room'); sim.set('form', k);
+    hideToast('room'); pilot.form = k;
+    if (auto && k !== 'low' && pilot.path === COURSE.path) return; // 자율주행 중에는 멈춰 서서 자세를 바꾸고 이어서 달린다
+    if (auto) setAuto(false);
+    sim.set('form', k);
   }
   $('forms').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setForm(b.dataset.f); });
   function loadUnload() {
@@ -200,7 +202,7 @@
     const k = (...c) => (c.some((x) => down.has(x)) ? 1 : 0);
     const f = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') - stick.y, t = k('KeyA', 'ArrowLeft') - k('KeyD', 'ArrowRight') - stick.x;
     const vx = f > 0 ? f * set.vmax : f * Math.min(1.5, set.vmax);
-    return { vx, wz: t * 0.8 * (vx < -0.05 ? -1 : 1), vz: (k('KeyE') - k('KeyQ')) * 0.7, brake: down.has('Space') };
+    return { vx, wz: t * 0.8 * (vx < -0.05 ? -1 : 1), vz: (k('KeyE') - k('KeyQ')) * 0.5, brake: down.has('Space') };
   }
 
   // ---------- 계기판 ----------
@@ -240,8 +242,11 @@
     $('zone').textContent = S.fallen ? '넘어짐' : L ? (L.dir ? `${L.dir > 0 ? '싣는 중' : '내리는 중'}: ${L.name}` : '구급차에 실림') : S.dock ? '구급차 뒤로 다가가는 중' : S.moving ? `${FORMS[set.form].name} 자세로 바꾸는 중` : inLift ? '승강기 안' : z ? z.name : arrived ? '응급실 도착' : p.z > -4 && p.x < 5 ? '구급차 앞' : '평지';
     for (const b of $('forms').children) { b.setAttribute('aria-pressed', b.dataset.f === set.form); b.disabled = !!L; }
     $('load').textContent = L && (L.dir < 0 || (!L.dir && L.k > 1)) ? '구급차에서 내리기' : '구급차에 싣기'; $('load').disabled = !!(L && L.dir) || !!S.dock;
-    const F = S.cx + S.half + 0.21, B = S.cx - S.half - 0.21, front = Math.max(F, 0.46 + 0.54 * Math.cos(S.foot)), back = Math.min(B, -0.22 - 0.78 * Math.cos(S.back));
-    $('size').textContent = `길이 ${(front - back).toFixed(1)} m, ${S.back > 0.5 ? '좌판' : '매트'} 높이 ${Math.round((S.H + 0.21 + SIM.DECK) * 100)} cm`;
+    // 실제 바퀴와 무릎 자리까지 넣은 전체 길이
+    let front = 0.46 + 0.54 * Math.cos(S.foot), back = -0.22 - 0.78 * Math.cos(S.back);
+    const cx = Math.cos(S.yaw), cz = -Math.sin(S.yaw), wr = sim.robot.cfg.wheelR;
+    for (const g of sim.robot.legs) for (const [b, r] of [[g.wheel, wr], [g.calf, 0.05]]) { const q = b.translation(), d = (q.x - p.x) * cx + (q.z - p.z) * cz; front = Math.max(front, d + r); back = Math.min(back, d - r); }
+    $('size').textContent = `길이 ${(front - back).toFixed(1)} m, ${S.back > 0.5 ? '좌판' : '매트'} 높이 ${Math.round((S.H + wr + SIM.DECK) * 100)} cm`;
     let near = -1, best = 9; COURSE.stations.forEach((s, i) => { const d = s.id === 'lift' ? (p.z > 1.8 && Math.abs(p.x - s.x) < 1.2 ? 0 : -99) : Math.abs(s.z - p.z) < 4 ? (s.yaw ? s.x - p.x : p.x - s.x) + (s.loaded ? 4.2 : 0) : -99; if (d > -1.5 && d < 40 && (near < 0 || d < best)) { best = d; near = i; } });
     if (near !== stationNow) { stationNow = near; [...$('stations').children].forEach((b, i) => b.setAttribute('aria-current', i === near)); }
     drawChart();
@@ -293,7 +298,7 @@
   // 페이지가 새 버전으로 바뀔 때 하던 주행을 잇는다
   const hot = window.claude?.hot;
   const start = (d) => {
-    if (d && d.pose) { set.form = FORMS[d.form] ? d.form : 'bed'; place(d.pose, d.i); setAuto(!!d.auto); setPaused(!!d.paused); }
+    if (d && d.pose) { set.form = FORMS[d.form] ? d.form : 'bed'; pilot.form = d.form; place(d.pose, d.i); setAuto(!!d.auto); setPaused(!!d.paused); }
     $('boot').hidden = true; requestAnimationFrame(frame);
   };
   syncUI(); drawRecords(); setPanel(innerWidth >= 1000); if (ui.night) setNight(true);

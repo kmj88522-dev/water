@@ -3,7 +3,7 @@
   'use strict';
 
   root.createView = function createView(THREE, canvas, sim, COURSE) {
-    const { DECK, FORK, PIVOT, HIP } = root.SIM;
+    const { DECK, TRACK, ROLLER, PIVOT, HIP } = root.SIM;
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -344,7 +344,7 @@
     });
 
     // ---------- 로봇 ----------
-    let pairs = [], robotRoot = null, straps = [], beacon = null, arrows = [], rams = [], pole = null;
+    let rollers = [], pairs = [], robotRoot = null, straps = [], beacon = null, arrows = [], rams = [], pole = null;
     const wheelGeo = (() => { // 타이어 단면을 돌려 만든다
       const pts = [[0.125, 0.045], [0.17, 0.052], [0.195, 0.046], [0.207, 0.026], [0.21, 0], [0.207, -0.026], [0.195, -0.046], [0.17, -0.052], [0.125, -0.045]];
       const g = new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(...p)), 48); g.rotateX(Q); return g;
@@ -357,33 +357,32 @@
       put(g, cyl(0.06, 0.11, 28), mat.silver, 0, 0, 0, Q);
       for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283; put(g, rbox(0.075, 0.03, 0.09, 0.008), style === 'atlas' ? mat.shell : mat.silver, Math.cos(a) * 0.088, Math.sin(a) * 0.088, 0, 0, 0, a); }
       put(g, cyl(0.035, 0.122, 24), mat.orange, 0, 0, 0, Q);
-      return g;
+      g.scale.set(0.762, 0.762, 0.8);
+      const o = new THREE.Group(); o.add(g); return o;
     }
     const ring = (g, r, x, y, z, m, t = 0.007) => { const o = put(g, new THREE.TorusGeometry(r, t, 10, 40), m, x, y, z); o.castShadow = false; return o; };
 
+    // 다리는 안쪽 면에서 접히고 바퀴는 그 바로 바깥에 달린다. 바퀴 바깥 면까지 매트리스 폭 안이다
     function legModel(L, cfg, style) {
       const s = L.side, at = style === 'atlas';
-      const thigh = new THREE.Group(), calf = new THREE.Group(), ankle = new THREE.Group(), fork = new THREE.Group();
-      const shell = at ? mat.shell : mat.silver, zi = -s * 0.04, zo = s * 0.03; // 허벅지는 안쪽, 종아리는 바깥쪽이라 겹쳐 접힌다
-      const l1 = cfg.L1, l2 = cfg.L2;
+      const thigh = new THREE.Group(), calf = new THREE.Group(), hub = new THREE.Group();
+      const shell = at ? mat.shell : mat.silver, zi = -s * 0.024, zo = s * 0.023;
+      const l1 = cfg.L1, l2 = cfg.L2, axle = TRACK - HIP.z;
       if (at) {
-        put(thigh, cyl(0.088, 0.09, 40), mat.shell, 0, 0, zi, Q); put(thigh, cyl(0.062, 0.1, 40), mat.graphite, 0, 0, zi, Q); ring(thigh, 0.075, 0, 0, zi + s * 0.047, mat.led);
-        put(thigh, rbox(0.1, l1 - 0.1, 0.055, 0.027), mat.shell, 0, -l1 / 2, zi); put(thigh, rbox(0.05, l1 * 0.5, 0.062, 0.02), mat.graphite, 0, -l1 / 2, zi);
-        put(thigh, cyl(0.062, 0.14, 40), mat.graphite, 0, -l1, -s * 0.005, Q); put(thigh, cyl(0.045, 0.148, 40), mat.shell, 0, -l1, -s * 0.005, Q); ring(thigh, 0.052, 0, -l1, s * 0.066, mat.led, 0.004);
-        put(calf, plate([[-0.045, 0.02], [0.045, 0.02], [0.036, -l2 - 0.02], [-0.036, -l2 - 0.02]], 0.05, 0.02), mat.shell, 0, 0, zo);
+        put(thigh, cyl(0.078, 0.056, 40), mat.shell, 0, 0, zi, Q); put(thigh, cyl(0.055, 0.062, 40), mat.graphite, 0, 0, zi, Q); ring(thigh, 0.066, 0, 0, zi + s * 0.029, mat.led, 0.005);
+        put(thigh, rbox(0.095, l1 - 0.08, 0.044, 0.021), mat.shell, 0, -l1 / 2, zi); put(thigh, rbox(0.045, l1 * 0.5, 0.05, 0.015), mat.graphite, 0, -l1 / 2, zi);
+        put(thigh, cyl(0.056, 0.092, 40), mat.graphite, 0, -l1, 0, Q); put(thigh, cyl(0.04, 0.098, 40), mat.shell, 0, -l1, 0, Q); ring(thigh, 0.046, 0, -l1, s * 0.047, mat.led, 0.004);
+        put(calf, plate([[-0.04, 0.02], [0.04, 0.02], [0.03, -l2 - 0.02], [-0.03, -l2 - 0.02]], 0.036, 0.014), mat.shell, 0, 0, zo);
       } else {
-        put(thigh, cyl(0.09, 0.08, 40), mat.graphite, 0, 0, zi, Q); put(thigh, cyl(0.056, 0.09, 40), mat.orange, 0, 0, zi, Q); put(thigh, cyl(0.04, 0.096, 40), mat.graphite, 0, 0, zi, Q);
-        put(thigh, plate([[-0.075, -0.02], [0.07, -0.02], [0.06, -l1 * 0.5], [0.045, -l1 - 0.03], [-0.045, -l1 - 0.03], [-0.055, -l1 * 0.55]], 0.055, 0.016), shell, 0, 0, zi);
-        put(thigh, rbox(0.045, l1 * 0.5, 0.06, 0.01), mat.graphite, 0, -l1 * 0.48, zi); put(thigh, cyl(0.056, 0.13, 32), mat.graphite, 0, -l1, -s * 0.005, Q);
-        put(calf, plate([[-0.045, 0.02], [0.045, 0.02], [0.034, -l2 * 0.5], [0.04, -l2 - 0.02], [-0.04, -l2 - 0.02], [-0.034, -l2 * 0.5]], 0.045, 0.014), mat.orange, 0, 0, zo);
+        put(thigh, cyl(0.08, 0.052, 40), mat.graphite, 0, 0, zi, Q); put(thigh, cyl(0.05, 0.058, 40), mat.orange, 0, 0, zi, Q); put(thigh, cyl(0.034, 0.062, 40), mat.graphite, 0, 0, zi, Q);
+        put(thigh, plate([[-0.068, -0.02], [0.062, -0.02], [0.056, -l1 * 0.5], [0.042, -l1 - 0.03], [-0.042, -l1 - 0.03], [-0.052, -l1 * 0.55]], 0.04, 0.012), shell, 0, 0, zi);
+        put(thigh, rbox(0.042, l1 * 0.5, 0.047, 0.01), mat.graphite, 0, -l1 * 0.48, zi); put(thigh, cyl(0.052, 0.092, 32), mat.graphite, 0, -l1, 0, Q);
+        put(calf, plate([[-0.042, 0.02], [0.042, 0.02], [0.03, -l2 * 0.5], [0.036, -l2 - 0.02], [-0.036, -l2 - 0.02], [-0.03, -l2 * 0.5]], 0.034, 0.011), mat.orange, 0, 0, zo);
       }
-      put(calf, cyl(0.042, 0.1, 30), mat.graphite, 0, -l2, s * 0.012, Q);
-      // 조향 모터와 포크
-      put(ankle, cyl(0.036, 0.075, 28), mat.silver, 0, -0.012, 0); if (at) ring(ankle, 0.037, 0, -0.035, 0, mat.led, 0.004).rotation.x = Q;
-      put(fork, rbox(0.085, 0.03, 0.19, 0.012), at ? mat.shell : mat.graphite, 0, -0.037, 0);
-      for (const e of [-1, 1]) put(fork, plate([[-0.035, -0.03], [0.035, -0.03], [0.024, -FORK - 0.03], [-0.024, -FORK - 0.03]], 0.022, 0.006), at ? mat.shell : mat.graphite, 0, 0, e * 0.082);
-      put(fork, cyl(0.022, 0.2, 20), mat.steel, 0, -FORK, 0, Q);
-      return [[thigh, L.thigh], [calf, L.calf], [ankle, L.ankle], [fork, L.fork], [wheel(s, style), L.wheel]];
+      // 종아리 끝의 바퀴 축. 바퀴 안에 작은 조향 관절이 들어 있다
+      put(calf, cyl(0.046, 0.04, 30), mat.graphite, 0, -l2, zo, Q); put(calf, cyl(0.026, axle, 24), mat.steel, 0, -l2, s * axle * 0.55, Q);
+      put(hub, ball(0.04, 20), mat.silver);
+      return [[thigh, L.thigh], [calf, L.calf], [hub, L.knuckle], [wheel(s, style), L.wheel]];
     }
 
     // 세 마디 동체. 등과 다리 마디의 원점은 접히는 축이고, 안쪽 도형은 폈을 때의 차체 좌표로 그린다
@@ -392,13 +391,13 @@
       const mid = new THREE.Group(), backG = new THREE.Group(), footG = new THREE.Group(), back = new THREE.Group(), foot = new THREE.Group();
       back.position.set(-PIVOT.back[0], -PIVOT.back[1], 0); foot.position.set(-PIVOT.foot[0], -PIVOT.foot[1], 0); backG.add(back); footG.add(foot);
       // 가운데: 배터리와 네 고관절
-      if (at) { put(mid, rbox(0.6, 0.16, 0.36, 0.06), mat.shell, 0.08, 0.005, 0); put(mid, rbox(0.34, 0.17, 0.375, 0.03), mat.graphite, 0.08, 0.005, 0); }
-      else { put(mid, plate([[-0.23, -0.05], [-0.18, -0.075], [0.35, -0.075], [0.4, -0.03], [0.4, 0.05], [0.36, 0.085], [-0.2, 0.085], [-0.23, 0.05]], 0.35, 0.02), mat.graphite); put(mid, rbox(0.4, 0.11, 0.365, 0.03), mat.silver, 0.07, 0.01, 0); put(mid, rbox(0.4, 0.022, 0.37, 0.008), mat.orange, 0.07, -0.04, 0); }
-      for (const x of [HIP.front, HIP.rear]) { put(mid, cyl(0.05, HIP.z * 2 - 0.1, 28), mat.graphite, x, 0, 0, Q); for (const e of [-1, 1]) put(mid, cyl(0.068, 0.09, 36), trim, x, 0, e * 0.24, Q); }
-      if (at) { put(mid, cyl(0.085, 0.05, 44), mat.shell, 0.455, 0.0, 0, 0, 0, Q); put(mid, cyl(0.07, 0.054, 44), mat.glass, 0.457, 0, 0, 0, 0, Q); ring(mid, 0.06, 0.486, 0, 0, mat.led, 0.006).rotation.y = Q; }
-      else { put(mid, rbox(0.03, 0.06, 0.24, 0.012), mat.glass, 0.41, 0.01, 0); for (const e of [-1, 1]) put(mid, cyl(0.022, 0.02, 24), mat.lamp, 0.423, 0.01, e * 0.08, 0, 0, Q); }
-      for (const e of [-1, 1]) { const t = label('119', 0.26, 0.1, { fg: at ? '#fff' : '#1f1c19', size: 0.95 }); t.position.set(0.08, 0.012, e * 0.19); if (e < 0) t.rotation.y = Math.PI; mid.add(t); }
-      for (const x of [-0.12, 0.28]) for (const e of [-1, 1]) put(mid, rbox(0.05, 0.08, 0.05, 0.01), mat.graphite, x, 0.105, e * 0.15);
+      if (at) { put(mid, rbox(0.9, 0.15, 0.2, 0.05), mat.shell, 0.03, 0, 0); put(mid, rbox(0.42, 0.16, 0.21, 0.03), mat.graphite, 0.05, 0, 0); }
+      else { put(mid, plate([[-0.42, -0.045], [-0.37, -0.075], [0.43, -0.075], [0.475, -0.03], [0.475, 0.04], [0.43, 0.075], [-0.38, 0.075], [-0.42, 0.045]], 0.19, 0.018), mat.graphite); put(mid, rbox(0.5, 0.1, 0.205, 0.025), mat.silver, 0.04, 0.008, 0); put(mid, rbox(0.5, 0.02, 0.21, 0.008), mat.orange, 0.04, -0.038, 0); }
+      for (const x of [HIP.front, HIP.rear]) { put(mid, cyl(0.045, HIP.z * 2 - 0.04, 28), mat.graphite, x, 0, 0, Q); for (const e of [-1, 1]) put(mid, cyl(0.066, 0.016, 36), trim, x, 0, e * 0.105, Q); }
+      if (at) { put(mid, cyl(0.085, 0.05, 44), mat.shell, 0.475, 0.0, 0, 0, 0, Q); put(mid, cyl(0.07, 0.054, 44), mat.glass, 0.477, 0, 0, 0, 0, Q); ring(mid, 0.06, 0.506, 0, 0, mat.led, 0.006).rotation.y = Q; }
+      else { put(mid, rbox(0.03, 0.055, 0.16, 0.012), mat.glass, 0.485, 0.008, 0); for (const e of [-1, 1]) put(mid, cyl(0.02, 0.02, 24), mat.lamp, 0.498, 0.008, e * 0.052, 0, 0, Q); }
+      for (const e of [-1, 1]) { const t = label('119', 0.26, 0.1, { fg: at ? '#fff' : '#1f1c19', size: 0.95 }); t.position.set(0.05, 0.012, e * 0.1075); if (e < 0) t.rotation.y = Math.PI; mid.add(t); }
+      for (const x of [-0.12, 0.28]) for (const e of [-1, 1]) put(mid, rbox(0.06, 0.07, 0.04, 0.01), mat.graphite, x, 0.095, e * 0.07);
 
       // 마디마다 프레임, 매트리스
       const pad = (g, x0, x1) => {
@@ -423,9 +422,16 @@
       rail(mid, -0.1, 0.27); rail(back, -0.7, -0.33);
       put(foot, rbox(0.022, 0.15, 0.56, 0.01), mat.alu, 0.99, y + 0.05, 0); put(back, rbox(0.022, 0.075, 0.56, 0.01), mat.alu, -0.99, y + 0.005, 0);
       tube(back, [[-0.99, y - 0.01, -0.2], [-1.09, y - 0.03, -0.2], [-1.09, y - 0.03, 0.2], [-0.99, y - 0.01, 0.2]], 0.013, mat.graphite);
-      // 머리 쪽 보조 바퀴: 구급차 바닥에 먼저 얹힌다
-      for (const e of [-1, 1]) { put(back, plate([[-0.99, y - 0.09], [-0.8, y - 0.09], [-0.91, -0.045], [-0.95, -0.045]], 0.02, 0.005), trim, 0, 0, e * 0.19); put(back, cyl(0.06, 0.035, 30), mat.rubber, -0.93, -0.025, e * 0.155, Q); put(back, cyl(0.032, 0.04, 24), mat.red, -0.93, -0.025, e * 0.155, Q); }
-      for (const x of [-0.18, 0.34]) for (const e of [-1, 1]) put(mid, cyl(0.04, 0.03, 24), mat.rubber, x, -0.045, e * 0.11, Q);
+      // 보조 바퀴: 구급차 바닥에 먼저 얹힌다. 실을 때만 내려오고 평소에는 매트 밑에 올려 둔다
+      rollers = [];
+      const caster = (g, x, r, y0, z, red) => {
+        const o = new THREE.Group(); g.add(o); rollers.push(o);
+        for (const e of [-1, 1]) {
+          put(g, rbox(0.05, 0.12, 0.034, 0.008), mat.graphite, x, y - 0.13, e * z); put(o, cyl(0.011, 0.24, 14), mat.steel, x, y0 + 0.13, e * z);
+          put(o, cyl(r, 0.032, 30), mat.rubber, x, y0, e * z, Q); put(o, cyl(r * 0.52, 0.037, 24), red ? mat.red : mat.silver, x, y0, e * z, Q);
+        }
+      };
+      caster(back, -0.93, 0.05, -0.035, 0.085, true); caster(mid, -0.18, 0.04, -0.032, 0.05); caster(mid, 0.1, 0.04, -0.032, 0.05); caster(mid, 0.31, 0.04, -0.018, 0.05);
       // 경광등과 늘었다 줄어드는 수액 걸이
       beacon = put(mid, cyl(0.03, 0.05, 24), new THREE.MeshStandardMaterial({ color: '#d62a12', emissive: '#ff2a08', emissiveIntensity: 1, roughness: 0.3 }), 0.36, y + 0.03, -0.35);
       put(mid, cyl(0.014, 0.1, 12), mat.steel, 0.36, y - 0.04, -0.35);
@@ -456,7 +462,7 @@
         const o = new THREE.Group(), L = 0.2; put(o, cyl(0.024, L, 20).translate(0, L / 2, 0), mat.graphite); const rod = put(o, cyl(0.012, 1, 14).translate(0, 0.5, 0), mat.steel);
         const end = put(o, ball(0.02, 14), mat.graphite); robotRoot.add(o); rams.push({ o, rod, end, from: [mid, new THREE.Vector3(a[0], a[1], z)], to: [g, new THREE.Vector3(b[0], b[1], z)] });
       };
-      for (const e of [-1, 1]) { ram([0.12, 0.05], [-0.42, y - 0.09], back, e * 0.23); ram([0.1, 0.03], [0.6, y - 0.09], foot, e * 0.2); }
+      for (const e of [-1, 1]) { ram([0.16, 0.04], [-0.42, y - 0.08], back, e * 0.075); ram([0.1, 0.02], [0.6, y - 0.08], foot, e * 0.04); }
       return [mid, backG, footG];
     }
 
@@ -565,18 +571,19 @@
     function render(dt, { arrows: showArrows }) {
       resize();
       pairs.forEach(sync); propMeshes.forEach(sync);
+      for (const o of rollers) o.position.y = -ROLLER * sim.state.drop;
       for (const o of straps) o.visible = sim.settings.strapped && !sim.state.patientOff;
       for (const { o, rod, end, from, to } of rams) {
         from[0].updateMatrix(); to[0].parent.updateMatrix(); to[0].updateMatrix();
         v1.copy(from[1]).applyMatrix4(from[0].matrix); v2.copy(to[1]).applyMatrix4(to[0].matrix).applyMatrix4(to[0].parent.matrix).sub(v1);
         const l = v2.length(); o.position.copy(v1); o.quaternion.setFromUnitVectors(up.set(0, 1, 0), v2.divideScalar(l)); rod.scale.y = l; end.position.y = l;
       }
-      const tall = 0.24 + 0.64 * Math.min(1, Math.max(0, (sim.state.H + 0.05) / 0.2)); pole.rod.scale.y = tall; pole.top.position.set(-0.14, DECK - 0.06 + tall, 0.345);
+      const tall = 0.24 + 0.64 * Math.min(1, Math.max(0, (sim.state.H - 0.06) / 0.14)); pole.rod.scale.y = tall; pole.top.position.set(-0.14, DECK - 0.06 + tall, 0.345);
       beacon.material.emissiveIntensity = 0.4 + 2.6 * Math.pow(Math.max(0, Math.sin(sim.state.t * 7)), 6);
       sim.robot.legs.forEach((L, i) => {
         const a = arrows[i]; a.visible = showArrows && L.load > 20; if (!a.visible) return;
         const w = L.wheel.translation(), h = Math.min(1.6, L.show / 1100);
-        a.position.set(w.x, w.y - 0.2, w.z); a.position.addScaledVector(v1.set(-Math.sin(sim.state.yaw), 0, -Math.cos(sim.state.yaw)), -L.side * 0.16);
+        a.position.set(w.x, w.y - 0.15, w.z); a.position.addScaledVector(v1.set(-Math.sin(sim.state.yaw), 0, -Math.cos(sim.state.yaw)), -L.side * 0.16);
         a.children[0].scale.y = h; a.children[1].position.y = h + 0.05;
       });
       placeCamera(dt);

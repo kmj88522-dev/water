@@ -39,23 +39,24 @@
   const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
 
   // ---------- 로봇 제원 ----------
-  // 다리는 모두 가운데 마디에 달려 있어 앞뒤 마디가 자유롭게 접힌다. 다리 끝에 조향 포크가 있고 바퀴는 그 아래 달린다.
+  // 다리는 모두 가운데 마디에 달려 있어 앞뒤 마디가 자유롭게 접힌다. 바퀴는 종아리 끝 바깥쪽에 바로 달리고, 다리와 바퀴가 모두 매트리스 폭 안에 든다.
   const ROBOTS = {
     unitree: { // 유니트리 B2-W 형식을 키운 구성
-      name: '유니트리형', L1: 0.42, L2: 0.42, wheelR: 0.21, wheelW: 0.11,
-      mass: { base: 66, back: 13, foot: 8, thigh: 8, calf: 3.5, ankle: 2.2, fork: 2.2, wheel: 6 },
-      tauWheel: 260, tauLeg: 900, height: 0.62,
+      name: '유니트리형', L1: 0.45, L2: 0.4, wheelR: 0.16, wheelW: 0.085,
+      mass: { base: 66, back: 13, foot: 8, thigh: 8, calf: 3.5, knuckle: 1.2, steer: 1.2, wheel: 5 },
+      tauWheel: 260, tauLeg: 900, height: 0.5,
     },
     atlas: { // 아틀라스의 회전 관절 다리를 네 개 단 구성
-      name: '아틀라스형', L1: 0.43, L2: 0.43, wheelR: 0.21, wheelW: 0.11,
-      mass: { base: 72, back: 13, foot: 8, thigh: 9, calf: 4, ankle: 2.4, fork: 2.4, wheel: 6 },
-      tauWheel: 280, tauLeg: 1000, height: 0.62,
+      name: '아틀라스형', L1: 0.45, L2: 0.4, wheelR: 0.16, wheelW: 0.085,
+      mass: { base: 72, back: 13, foot: 8, thigh: 9, calf: 4, knuckle: 1.3, steer: 1.3, wheel: 5 },
+      tauWheel: 280, tauLeg: 1000, height: 0.5,
     },
   };
   const LEGS = ['앞왼쪽', '앞오른쪽', '뒤왼쪽', '뒤오른쪽'];
-  const HIP = { front: 0.4, rear: -0.26, z: 0.385 };
-  const FORK = 0.26; // 바퀴 축에서 포크 머리(발목)까지
-  const DECK = 0.21; // 차체 원점(고관절 높이)에서 매트리스 윗면까지
+  const HIP = { front: 0.42, rear: -0.34, z: 0.16 };
+  const TRACK = 0.255; // 차체 가운데에서 바퀴 가운데까지. 바퀴 바깥 면이 들것 프레임(반폭 0.307) 안에 든다
+  const STEER = 0.38;  // 바퀴가 꺾이는 한계(약 22도). 더 꺾으면 종아리에 닿는다
+  const DECK = 0.2; // 차체 원점(고관절 높이)에서 매트리스 윗면까지
   // 세 마디를 잇는 두 관절. 매트리스 높이의 옆면에 있어 환자의 허리와 무릎이 접히는 자리와 맞는다
   const PIVOT = { back: [-0.22, DECK + 0.07], foot: [0.46, DECK + 0.05] };
   const KNEE_X = [0.46, DECK + 0.07], WAIST = [-0.22, DECK + 0.09];
@@ -63,9 +64,9 @@
 
   // 자세. H는 바퀴 축에서 고관절까지 높이, half는 앞뒤 바퀴 간격의 절반, cx는 그 중심
   const FORMS = {
-    bed: { name: '들것', half: 0.68, cx: 0, back: 0, foot: 0, vmax: 9 },
-    chair: { name: '의자', H: 0.15, half: 0.56, cx: 0.07, back: 70 * RAD, foot: 72 * RAD, vmax: 1.4 },
-    low: { name: '저상', H: -0.07, half: 1.02, cx: 0.075, back: 0, foot: 0, vmax: 0.7 },
+    bed: { name: '들것', half: 0.58, cx: 0, back: 0, foot: 0, vmax: 9 },
+    chair: { name: '의자', H: 0.2, rough: 0.42, half: 0.42, cx: -0.115, stride: [0.475, -0.13], back: 70 * RAD, foot: 72 * RAD, vmax: 1.5 },
+    low: { name: '저상', H: 0.05, half: 0.4, cx: -0.02, back: 0, foot: 0, vmax: 0.7 },
   };
 
   // 환자 분절: 매트리스 위에 다리를 앞으로 두고 눕는다. frac은 체중 비율, on은 분절이 놓이는 마디
@@ -98,29 +99,38 @@
   const GRP = { world: 1, wheel: 2, link: 4, base: 8, patient: 16 };
   const groups = (own, hit) => ((own << 16) | hit) >>> 0;
 
+  // 고관절에서 본 바퀴 축 위치(x, y)에 맞는 허벅지 각과 무릎 각. bend가 1이면 무릎이 뒤로, -1이면 앞으로 간다
+  function legIK(cfg, x, y, bend) {
+    const { L1, L2 } = cfg, d = clamp(Math.hypot(x, y), Math.abs(L1 - L2) + 0.004, L1 + L2 - 0.004);
+    const a = Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1)), c = Math.acos(clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1));
+    return [Math.atan2(x, -y) - bend * a, bend * (Math.PI - c)];
+  }
+
   // 구급차 바닥 끝(edge)과 높이(deck)에 맞춘 적재 순서. x는 차체 원점, y는 고관절 높이(절대값)
-  // r은 머리 쪽 바퀴, f는 발 쪽 바퀴의 [차체에서 본 x, 절대 높이]
+  // r은 머리 쪽 바퀴, f는 발 쪽 바퀴의 [차체에서 본 x, 절대 높이]. {q}로 적은 다리는 관절각을 바로 준다
+  const ROLLER = 0.125; // 실을 때 보조 바퀴가 내려오는 길이. 접은 바퀴가 들어갈 틈을 만든다
   function loadPlan({ edge: E, deck: D, end }) {
-    const g = 0.21, y = D + 0.083, up = D + g + 0.03, dk = D + g;
+    const g = 0.16, y = D + 0.208, up = y - 0.03, dk = D + g, F = HIP.front + 0.06, B = HIP.rear - 0.06;
     const keys = [
-      { x: E + 1.3, y: y + 0.04, r: [-0.66, g], f: [0.66, g] },
-      { x: E + 0.84, y: y + 0.04, r: [-0.5, g], f: [0.7, g] },
-      { x: E + 0.84, y, r: [-0.5, g], f: [0.7, g] },
-      { x: E + 0.84, y, r: [-0.56, y + 0.02], f: [0.7, g] },
-      { x: E + 0.84, y, r: [-0.56, up], f: [0.7, g] },
-      { x: E + 0.55, y, r: [-0.8, up], f: [0.7, g] },
-      { x: E + 0.55, y, r: [-0.8, dk], f: [0.7, g] },
-      { x: E - 0.5, y, r: [-0.8, dk], f: [0.78, g] },
-      { x: E - 0.5, y, r: [-0.8, dk], f: [0.78, y + 0.03] },
-      { x: E - 0.5, y, r: [-0.8, dk], f: [0.82, up] },
-      { x: end, y, r: [-0.8, dk], f: [0.9, up] },
-      { x: end, y, r: [-0.8, dk], f: [0.9, dk] },
+      { x: E + 1.3, y: y + 0.04, r: [-0.52, g], f: [0.58, g] },
+      { x: E + 0.88, y: y + 0.04, r: [-0.44, g], f: [0.62, g] },
+      { x: E + 0.88, y, r: [-0.44, g], f: [0.62, g] },
+      { x: E + 0.88, y, r: [B, up], f: [0.62, g] },
+      { x: E + 0.2, y, r: [B, up], f: [0.62, g] },
+      { x: E + 0.2, y, r: [B, dk], f: [0.62, g] },
+      { x: E - 0.2, y, r: [B, dk], f: [0.62, g] },
+      { x: E - 0.2, y, r: [B, dk], f: { q: [-0.35, 1.6] } },
+      { x: E - 0.36, y, r: [B, dk], f: { q: [0.95, 0.55] } },
+      { x: E - 0.36, y, r: [B, dk], f: { q: [1.0, -0.6] } }, // 다리를 뻗은 채 무릎이 접히는 방향을 앞으로 바꾼다
+      { x: E - 0.36, y, r: [B, dk], f: [F, up, -1] },
+      { x: end, y, r: [B, dk], f: [F, up, -1] },
+      { x: end, y, r: [B, dk], f: [F, dk, -1] },
     ];
     const H = 'hold', P = 'press', A = 'air';
-    const on = [[H, H], [H, H], [A, H], [A, H], [A, H], [A, H], [P, H], [P, A], [P, A], [P, A], [P, A]];
+    const on = [[H, H], [H, H], [A, H], [A, H], [A, H], [P, H], [P, A], [P, A], [P, A], [P, A], [P, A], [P, A]];
     // [실을 때, 내릴 때] 안내 문구
-    const names = [['차 뒤에 맞추기', '차에서 물러나기'], ['보조 바퀴를 차 바닥에 얹기', '네 바퀴로 서기'], ['머리 쪽 다리 접기', '머리 쪽 다리 펴기'], ['머리 쪽 다리 접기', '머리 쪽 다리 펴기'],
-      ['밀어 넣기', '끌어내기'], ['머리 쪽 바퀴를 차 바닥에 딛기', '머리 쪽 바퀴 들기'], ['발 쪽 다리로 밀어 넣기', '발 쪽 다리로 받치며 나오기'], ['발 쪽 다리 접기', '발 쪽 다리 펴기'], ['발 쪽 다리 접기', '발 쪽 다리 펴기'],
+    const names = [['차 뒤에 맞추기', '차에서 물러나기'], ['보조 바퀴를 차 바닥에 얹기', '네 바퀴로 서기'], ['머리 쪽 다리 접기', '머리 쪽 다리 펴기'],
+      ['밀어 넣기', '끌어내기'], ['머리 쪽 바퀴를 차 바닥에 딛기', '머리 쪽 바퀴 들기'], ['발 쪽 다리로 밀어 넣기', '발 쪽 다리로 받치며 나오기'], ['발 쪽 다리 들기', '발 쪽 다리 딛기'], ['발 쪽 다리 들기', '발 쪽 다리 딛기'], ['발 쪽 다리 접기', '발 쪽 다리 펴기'], ['발 쪽 다리 접기', '발 쪽 다리 펴기'],
       ['안으로 굴러가기', '밖으로 굴러가기'], ['바닥에 고정', '고정 풀기']];
     return { keys, on, names };
   }
@@ -132,7 +142,7 @@
 
     const settings = {
       robot: 'unitree', form: 'bed', patientMass: 75, strapped: true, active: true, lean: true, skid: false,
-      height: 0.62, mu: 1, vmax: 2, ...options,
+      height: 0.5, mu: 1, vmax: 2, ...options,
     };
 
     // ---------- 코스 ----------
@@ -163,12 +173,6 @@
     const st = {};      // 상태와 계측값
 
     // ---------- 로봇 조립 ----------
-    // 고관절에서 본 발목 위치(x, y)에 맞는 허벅지 각과 무릎 각
-    function legIK(cfg, x, y, bend) {
-      const d = clamp(Math.hypot(x, y), 0.22, cfg.L1 + cfg.L2 - 0.005);
-      const b = Math.acos(d / 2 / cfg.L1);
-      return [Math.atan2(x, -y) - bend * b, bend * 2 * b];
-    }
     // pose: {x, y, z, yaw}, stance: {H, front, rear, back, foot, hubY}
     function buildRobot(cfg, pose, stance) {
       const q0 = qaxis(Y, pose.yaw);
@@ -202,10 +206,10 @@
       const part = (body, ox, oy) => (hx, hy, hz, x, y, z, m, mu) => world.createCollider(
         solid(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x - ox, y - oy, z), m, GRP.base, hit, mu), body);
       const onBase = part(base, 0, 0), onBack = part(back, bx, by), onFoot = part(foot, lx, ly);
-      onBase(0.31, 0.075, 0.17, 0.08, 0.005, 0, M.base - 8, 0.4);
-      onBase(0.33, 0.035, 0.3, 0.115, DECK - 0.035, 0, 6, 0.9);
-      onBack(0.365, 0.035, 0.3, -0.615, DECK - 0.035, 0, M.back - 3, 0.9);
-      onFoot(0.265, 0.035, 0.3, 0.725, DECK - 0.035, 0, M.foot - 2, 0.9);
+      onBase(0.42, 0.07, 0.105, 0.05, 0.0, 0, M.base - 8, 0.4);
+      onBase(0.33, 0.03, 0.3, 0.115, DECK - 0.03, 0, 6, 0.9);
+      onBack(0.365, 0.03, 0.3, -0.615, DECK - 0.03, 0, M.back - 3, 0.9);
+      onFoot(0.265, 0.03, 0.3, 0.725, DECK - 0.03, 0, M.foot - 2, 0.9);
       onFoot(0.012, 0.07, 0.28, 0.99, DECK + 0.05, 0, 1, 0.4);   // 발판
       onBack(0.012, 0.035, 0.28, -0.99, DECK + 0.005, 0, 1, 0.4);  // 머리판
       for (const s of [-1, 1]) {                                 // 옆 난간
@@ -213,20 +217,21 @@
         onBack(0.2, 0.06, 0.012, -0.5, DECK + 0.07, s * 0.312, 0.5, 0.4);
       }
       // 구급차 바닥에 얹혀 굴러 들어가는 보조 바퀴. 거의 마찰이 없는 원통으로 다룬다
-      const roller = (body, ox, oy, x, y, rad) => world.createCollider(
-        solid(RAPIER.ColliderDesc.capsule(0.13, rad).setRotation(qaxis(X, Math.PI / 2)).setTranslation(x - ox, y - oy, 0), 0.5, GRP.base, GRP.world, 0.02)
-          .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Multiply), body);
-      roller(back, bx, by, -0.93, -0.025, 0.06);
-      roller(base, 0, 0, -0.18, -0.045, 0.04);
-      roller(base, 0, 0, 0.34, -0.045, 0.04);
+      const roller = (body, ox, oy, x, y, rad) => {
+        const c = world.createCollider(
+          solid(RAPIER.ColliderDesc.capsule(0.09, rad).setRotation(qaxis(X, Math.PI / 2)).setTranslation(x - ox, y - oy, 0), 0.5, GRP.base, GRP.world, 0.02)
+            .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Multiply), body);
+        return { c, x: x - ox, y: y - oy };
+      };
+      const rollers = [roller(back, bx, by, -0.93, -0.035, 0.05), roller(base, 0, 0, -0.18, -0.032, 0.04), roller(base, 0, 0, 0.1, -0.032, 0.04), roller(base, 0, 0, 0.31, -0.018, 0.04)];
       const backJoint = revolute(base, back, V(bx, by, 0), O, Z), footJoint = revolute(base, foot, V(lx, ly, 0), O, Z);
-      backJoint.setLimits(-1.4, 0.03); footJoint.setLimits(-1.5, 0.03);
+      backJoint.setLimits(-1.4, 0.004); footJoint.setLimits(-1.5, 0.004);
 
       const legs = [];
       for (let i = 0; i < 4; i++) {
-        const front = i < 2, side = i % 2 ? 1 : -1, bend = front ? -1 : 1; // 앞무릎은 앞으로, 뒷무릎은 뒤로
+        const front = i < 2, side = i % 2 ? 1 : -1, bend = front && stance.kneeFwd ? -1 : 1; // 무릎은 뒤로 접힌다. 구급차에 실린 앞다리만 앞으로
         const hip = V(front ? HIP.front : HIP.rear, 0, side * HIP.z);
-        const hx = (front ? stance.front : stance.rear) - hip.x, hy = (stance.hubY ?? -stance.H) + FORK;
+        const hx = (front ? stance.front : stance.rear) - hip.x, hy = stance.hubY ?? -stance.H;
         const [q1, knee] = legIK(cfg, hx, hy, bend);
         const kneeAt = add(hip, rotate(qaxis(Z, q1), V(0, -cfg.L1, 0)));
         const topAt = add(kneeAt, rotate(qaxis(Z, q1 + knee), V(0, -cfg.L2, 0)));
@@ -242,26 +247,27 @@
           parent = leg[name] = b;
           return joint;
         };
-        link('thigh', hip, qaxis(Z, q1), Z, M.thigh, V(0, -cfg.L1 * 0.42, 0), RAPIER.ColliderDesc.capsule(cfg.L1 / 2 - 0.07, 0.05), GRP.world);
+        link('thigh', hip, qaxis(Z, q1), Z, M.thigh, V(0, -cfg.L1 * 0.42, 0), RAPIER.ColliderDesc.capsule(cfg.L1 / 2 - 0.09, 0.045), GRP.world);
         pa = V(0, -cfg.L1, 0);
         const kj = link('calf', kneeAt, qaxis(Z, q1 + knee), Z, M.calf, V(0, -cfg.L2 * 0.4, 0), RAPIER.ColliderDesc.capsule(cfg.L2 / 2 - 0.08, 0.035), GRP.world);
-        if (bend > 0) kj.setLimits(0.2, 2.8); else kj.setLimits(-2.8, -0.2);
-        pa = V(0, -cfg.L2, 0);
-        // 발목: 종아리가 기울어도 조향축을 곧게 세운다
-        leg.ankleJoint = link('ankle', topAt, I, Z, M.ankle, O, RAPIER.ColliderDesc.ball(0.05), 0);
+        if (!front) kj.setLimits(0.15, 3.08); // 앞무릎은 양쪽으로 접히므로 한계를 두지 않는다
+        pa = V(0, -cfg.L2, side * (TRACK - HIP.z));
+        topAt.z = side * TRACK;
+        // 바퀴 안의 받침: 종아리가 기울어도 조향축을 곧게 세운다
+        leg.ankleJoint = link('knuckle', topAt, I, Z, M.knuckle, O, RAPIER.ColliderDesc.ball(0.05), 0);
         pa = O;
-        leg.steerJoint = link('fork', topAt, I, Y, M.fork, V(0, -0.1, 0), RAPIER.ColliderDesc.ball(0.05), 0);
-        const b = make(add(topAt, V(0, -FORK, 0)), I, 'wheel'), edge = 0.035;
+        leg.steerJoint = link('fork', topAt, I, Y, M.steer, O, RAPIER.ColliderDesc.ball(0.05), 0);
+        const b = make(topAt, I, 'wheel'), edge = 0.03;
         leg.tire = world.createCollider(solid(
           RAPIER.ColliderDesc.roundCylinder(cfg.wheelW / 2 - edge, cfg.wheelR - edge, edge).setRotation(qaxis(X, Math.PI / 2)),
           M.wheel, GRP.wheel, GRP.world, settings.mu)
           .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Multiply), b);
-        leg.wheelJoint = revolute(parent, b, V(0, -FORK, 0), O, Z);
+        leg.wheelJoint = revolute(parent, b, O, O, Z);
         leg.links.push({ body: b, mass: M.wheel, com: O });
         leg.wheel = b;
         legs.push(leg);
       }
-      return { cfg, base, back, foot, backJoint, footJoint, legs, bodies };
+      return { cfg, base, back, foot, backJoint, footJoint, legs, bodies, rollers };
     }
 
     // ---------- 환자 조립 ----------
@@ -312,10 +318,11 @@
       if (pose.loaded || pose.approach) { // 구급차 안 또는 구급차 바로 뒤
         const K = LOAD.keys, k = pose.loaded ? K.length - 1 : 0, q = K[k];
         at = { x: q.x, z: COURSE.amb.z, yaw: 0, hipY: q.y + 0.005 };
-        stance = { ...stance, H: q.y - cfg.wheelR, front: q.f[0], rear: q.r[0], hubY: q.r[1] - q.y };
+        stance = { ...stance, H: q.y - cfg.wheelR, front: q.f[0], rear: q.r[0], hubY: q.r[1] - q.y, kneeFwd: !!pose.loaded };
         st.load = { k, u: 0, dir: 0 };
       }
       R = buildRobot(cfg, at, stance);
+      const drop0 = st.load ? 1 : 0;
       patient = buildPatient(settings.patientMass, stance);
       Object.assign(st, { H: stance.H, half: (stance.front - stance.rear) / 2, cx: (stance.front + stance.rear) / 2, back: stance.back, foot: stance.foot });
       pose = at;
@@ -323,9 +330,16 @@
         t: 0, vx: 0, vz: 0, wz: 0, ax: 0, az: 0, aw: 0, posErr: 0, headRef: pose.yaw,
         hubYv: 0, comShift: V(0, 0, 0), pitch: 0, roll: 0, speed: 0, fallen: false, patientOff: false,
         prev: null, chestA: V(0, 0, 0), chestA2: V(0, 0, 0), acc: 0, accRms: 0, rms2: 0, hubA2: 0, hubRms: 0, slope: 0, yaw: pose.yaw,
-        power: 0, 
+        power: 0, save: 0, saveV: 0, legF: 0, pushF: 0, rough: 0, lead: 0, drop: 0, cap: 9, turnIn: 0, gnd: null,
       });
+      extend(drop0);
       resetTrip();
+    }
+    // 구급차용 보조 바퀴를 내리고(1) 올린다(0)
+    function extend(u) {
+      if (u === st.drop) return;
+      st.drop = u;
+      for (const o of R.rollers) o.c.setTranslationWrtParent(V(o.x, o.y - ROLLER * u, 0));
     }
     function resetProps() {
       for (const o of props) {
@@ -396,19 +410,25 @@
       // 속도 명령 다듬기
       const form = FORMS[settings.form], vmax = Math.min(settings.vmax, form.vmax), skid = settings.skid;
       shape(cfg, form);
-      const turnMax = skid ? 0.45 : 1.1;
-      let tx = clamp(cmd.vx, -vmax, vmax), tz = skid ? 0 : clamp(cmd.vz || 0, -1, 1), tw = clamp(cmd.wz, -turnMax, turnMax);
-      tw = clamp(tw, -1.6 / Math.max(0.5, Math.abs(st.vx)), 1.6 / Math.max(0.5, Math.abs(st.vx))); // 횡가속도 제한
+      terrain(fwd, vf);
+      const turnMax = 0.8;
+      const cap = Math.min(vmax, st.cap);
+      let tx = clamp(cmd.vx, -cap, cap), tz = skid ? 0 : clamp(cmd.vz || 0, -0.36 * Math.abs(st.vx), 0.36 * Math.abs(st.vx)), // 옆으로는 구르면서 비스듬히만 간다
+        tw = clamp(cmd.wz, -turnMax, turnMax);
+      tw = clamp(tw, -1.3 / Math.max(0.5, Math.abs(st.vx)), 1.3 / Math.max(0.5, Math.abs(st.vx))); // 횡가속도 제한
       const amax = cmd.brake ? 2.6 : 1.3, jmax = cmd.brake ? 14 : 5;
       if (cmd.brake) tx = tz = tw = 0;
       [st.vx, st.ax] = ease(st.vx, st.ax, tx, amax, jmax);
       [st.vz, st.az] = ease(st.vz, st.az, tz, amax, jmax);
-      [st.wz, st.aw] = ease(st.wz, st.aw, tw, 2.5, 14);
+      [st.wz, st.aw] = ease(st.wz, st.aw, tw, 1.3, 6);
       st.headRef += st.wz * DT;
       let headErr = wrap(st.headRef - yaw);
       if (Math.abs(headErr) > 0.35) { headErr = Math.sign(headErr) * 0.35; st.headRef = yaw + headErr; }
-      const wUse = st.wz * (skid ? 1.35 : 1) + (skid ? 4 : 2.5) * headErr;
-      st.posErr = clamp(st.posErr + (st.vx - vf) * DT, -0.12, 0.12);
+      // 빠를수록 앞바퀴가 먼저 꺾여 앞이 이끌고, 제자리에서는 발을 모아 좌우 속도 차로 돈다
+      st.turnIn += ((skid || Math.abs(st.vx) < 0.45 && Math.abs(st.wz) > 0.12 ? 1 : 0) - st.turnIn) * DT * 3;
+      const wUse = st.wz * (1 + 0.35 * st.turnIn) + (2.5 + 1.5 * st.turnIn) * headErr;
+      const axis = -0.25 * clamp(Math.abs(st.vx) - 0.3, 0, 1); // 도는 중심의 앞뒤 위치
+      st.posErr = clamp(st.posErr + (st.vx - vf) * DT, st.rough > 0 ? -0.05 : -0.12, st.rough > 0 ? 0.05 : 0.12);
       const vUse = st.vx + 2 * st.posErr;
 
       // 전체 무게중심과 바퀴 위치
@@ -434,6 +454,18 @@
 
       const H = st.H;
 
+      // 옆으로 밀려 무게중심이 바퀴 폭 밖으로 나가려 하면 바퀴를 그쪽으로 꺾어 몸 밑으로 다시 넣고, 몸을 낮춘다
+      let cv = V(0, 0, 0), wv = 0;
+      for (const b of R.bodies) cv = add(cv, mul(b.linvel(), b.mass()));
+      if (!st.patientOff) for (const s of patient.list) cv = add(cv, mul(s.body.linvel(), s.m));
+      for (const L of legs) wv += dot(L.hubV, right) / 4;
+      const drift = dot(cv, right) / mass - wv, mid = legs.reduce((a, L) => a + dot(L.hub, right) / 4, 0);
+      const lean0 = settings.lean ? Math.asin(clamp((-st.vx * st.wz) / G, -0.14, 0.14)) : 0;
+      const fall = dot(com, right) - mid - lean0 * (com.y - meanY) + drift * Math.sqrt((com.y - meanY) / G); // 이대로 두면 무게중심이 멈출 자리
+      const away = Math.sign(fall) * Math.max(0, Math.abs(fall) - 0.07);
+      st.save += clamp(Math.min(1, Math.abs(away) / 0.1) - st.save, -DT * 1.2, DT * 12);
+      st.saveV += (clamp(away * 9, -0.9, 0.9) - st.saveV) * Math.min(1, DT * 25);
+
       // 1) 필요한 힘과 모멘트
       let loads;
       const hc = com.y - (meanY - cfg.wheelR);
@@ -445,25 +477,27 @@
         const steep = Math.sign(st.slope) * Math.max(0, Math.abs(st.slope) - 0.15);
         const ay = 30 * (meanY + H - bp.y) + 10 * (st.hubYv - vb.y);
         const Fy = mass * (G + clamp(ay, -5, 7));
-        // 가감속과 선회 때 관성력 쪽으로 살짝 기울여 환자가 밀리는 느낌을 줄인다
-        const lean = settings.lean ? 0.6 : 0;
-        const ux = clamp(lean * st.ax / G, -0.09, 0.09), uz = clamp(lean * (-st.vx * st.wz + st.az) / G, -0.09, 0.09);
+        // 가감속과 선회 때 두 바퀴 탈것처럼 안쪽으로 기울인다. 무게중심이 안으로 옮겨가 좁은 바퀴 폭으로도 버티고, 환자도 옆으로 밀리지 않는다
+        const lean = settings.lean ? 1 : 0;
+        const ux = clamp(lean * st.ax / G, -0.07, 0.07), uz = clamp(lean * (-st.vx * st.wz + st.az) / G, -0.14, 0.14);
         const want = add(add(Y, mul(fwd, ux - 0.3 * steep)), mul(right, uz));
         const e = cross(up, want);
         const eRoll = dot(e, fwd), ePitch = dot(e, right), wRoll = dot(w, fwd), wPitch = dot(w, right);
         const Ir = 30, Ip = 40 + 35 * clamp((st.half - 0.4) / 0.28, 0, 1.4);
         let mRoll = Ir * (110 * eRoll - 19 * wRoll), mPitch = Ip * (90 * ePitch - 17 * wPitch);
         // 바퀴 구동력이 무게중심 아래에 작용해 생기는 모멘트 상쇄
-        const Ff = mass * st.ax, Fr = mass * (st.az - st.vx * st.wz);
+        // 명령 가속도가 아니라 다리가 실제로 몸을 미는 힘을 쓴다. 턱에 부딪히거나 넘어서는 순간에도 몸이 들리지 않는다
+        st.pushF += (st.legF - st.pushF) * Math.min(1, DT * 60);
+        const Kf = 0.3 * mass * st.ax * hc + 0.7 * clamp(st.pushF, -1200, 1200), Fr = mass * (st.az - st.vx * st.wz);
         const want3 = add(mul(fwd, mRoll), mul(right, mPitch));
-        const F = add(mul(fwd, Ff), mul(right, Fr));
+        const F = add(mul(fwd, Kf / hc), mul(right, Fr));
         const Mx = want3.x + hc * F.z, Mz = want3.z - hc * F.x;
         const arms = legs.map((L) => sub(L.hub, com));
         loads = distribute(arms, Fy, Mx, Mz, 25, 2200);
       }
 
       // 2) 다리마다 바퀴 축에 줄 힘 3) 관절 토크
-      let power = 0;
+      let power = 0, legF = 0;
       for (const L of legs) {
         const rel = sub(L.hub, L.hipW);
         const hipV = add(vb, cross(w, sub(L.hipW, base.worldCom())));
@@ -477,26 +511,28 @@
         let f;
         if (settings.active) {
           f = loads[L.i];
-          const high = len0 - FORK, reach = Math.hypot(dot(rel, fwd), high), full = (cfg.L1 + cfg.L2) * 0.95, vd = dot(relV, down);
-          if (reach > full && high > 0) f = Math.max(0, f - 25000 * (reach - full) - 300 * vd);
-          if (reach < 0.24 && high > 0) f += 15000 * (0.24 - reach) - 600 * vd;
+          const reach = Math.hypot(dot(rel, fwd), len0), full = (cfg.L1 + cfg.L2) * 0.96, vd = dot(relV, down);
+          if (reach > full) f = Math.max(0, f - 25000 * (reach - full) - 300 * vd);
+          f += 350 * clamp(L.hubV.y - vb.y - 0.35, 0, 1.2); // 턱을 올라선 바퀴가 튀어 오르지 않게 누른다
+          if (len0 < 0.035) f += 20000 * (0.035 - len0) - 600 * Math.min(0, vd);
         } else {
           f = clamp(mass * G / 4 + 60000 * (H - len0) - 1100 * dot(relV, down), 0, 9000);
         }
         L.f = f;
 
         // 앞뒤 발 자리. 다리가 다 펴지면 닿는 데까지만 벌린다
-        const lim = Math.sqrt(Math.max(0.0025, ((cfg.L1 + cfg.L2) * 0.93) ** 2 - (len0 - FORK) ** 2));
-        const goal = clamp((L.front ? 1 : -1) * st.half + st.cx + (settings.form === 'bed' ? st.comShift.x : 0) - L.hip.x, -lim, lim);
+        const lim = Math.sqrt(Math.max(0.0025, ((cfg.L1 + cfg.L2) * 0.95) ** 2 - len0 ** 2));
+        const goal = clamp((L.front ? 1 : -1) * st.half + st.cx + (settings.form === 'bed' ? st.comShift.x : 0) + st.lead - L.hip.x, -lim, lim);
         const outV = clamp((goal - L.tx) * 6, -0.3, 0.3);
         L.tx += outV * DT;
         const ex = L.tx - dot(rel, fwd);
         const Fx = clamp((settings.active ? 5000 : 16000) * ex - 600 * (dot(relV, fwd) - outV), -2600, 2600); // 앞뒤는 무르게 두어 턱 충격을 거른다
+        legF -= Fx * (com.y - L.hub.y);
         const F = add(mul(fwd, Fx), mul(down, f));
 
         // 바퀴 속도 목표
         const arm = sub(L.hub, bp);
-        const vx = vUse + outV + wUse * dot(arm, right), vz = st.vz - wUse * dot(arm, fwd);
+        const vx = vUse + outV + wUse * dot(arm, right), vz = st.vz + st.saveV - wUse * (dot(arm, fwd) - axis);
         let roll = vx;
         if (skid) {
           // 조향축 잠금: 좌우 바퀴 속도 차로만 돌고, 바퀴는 옆으로 끌린다
@@ -506,15 +542,17 @@
           if (go < 0.04 && Math.abs(outV) > 0.02) L.steer += clamp(-wrap(L.steer), -3 * DT, 3 * DT); // 발을 벌리거나 모을 때는 똑바로
           if (go > 0.04) {
             // 조향각은 y축 회전이라 옆 방향 속도와 부호가 반대다. 90도를 넘으면 바퀴를 거꾸로 굴린다
-            let d = wrap(Math.atan2(-vz, vx) - L.steer);
-            if (Math.abs(d) > Math.PI / 2) d = wrap(d + Math.PI);
-            L.steer += clamp(d, -5 * DT, 5 * DT);
+            let a = Math.atan2(-vz, vx);
+            if (Math.abs(a) > Math.PI / 2) a = wrap(a + Math.PI);
+            // 멈춰 서서 돌 때는 네 바퀴를 원둘레 쪽으로 꺾을 수 있는 만큼만 꺾고 나머지는 미끄러뜨린다
+            L.steer += clamp(clamp(a, -STEER, STEER) - L.steer, -(1.8 + 6 * st.save) * DT, (1.8 + 6 * st.save) * DT);
           }
           roll = vx * Math.cos(L.steer) - vz * Math.sin(L.steer);
         }
         power += drive(L, F, roll, fwd);
       }
       st.power += (power - st.power) * 0.01;
+      st.legF = legF;
       st.yaw = yaw;
       observe(bq, vf, vr, w, up, bx);
       st.com = com; st.mass = mass;
@@ -526,6 +564,10 @@
       let power = 0;
       L.steerJoint.configureMotor(L.steer, 0, 2600, 110);
       const axle = rotate(L.fork.rotation(), Z);
+      if (L.pd) {
+        const ang = (b) => { const u = rotate(b.rotation(), X), o = rotate(R.base.rotation(), X), v = rotate(R.base.rotation(), Y); return Math.atan2(dot(u, v), dot(u, o)); };
+        L.hipA = ang(L.thigh); L.knee = wrap(ang(L.calf) - L.hipA);
+      }
       const spin = dot(sub(L.wheel.angvel(), L.fork.angvel()), axle);
       const Kv = 60, target = -roll / cfg.wheelR;
       const tau = clamp(Kv * (target - spin), -cfg.tauWheel, cfg.tauWheel);
@@ -537,6 +579,10 @@
         for (let m = j; m < L.links.length; m++) { // 다리 자체 무게 보상
           const K = L.links[m];
           t += dot(axis, cross(sub(K.body.worldCom(), o), V(0, K.mass * G, 0)));
+        }
+        if (j < 2) { // 공중에 뜬 다리는 관절각을 따라가게 한다. 쭉 편 자세에서도 떨리지 않도록 엔진의 모터를 쓴다
+          const k = L.pd ? L.pd.k : 0;
+          L.joints[j].joint.configureMotor(L.pd ? L.pd.q[j] : 0, 0, (j ? 1500 : 3000) * k, (j ? 110 : 260) * k + 0.5);
         }
         t = clamp(t, -cfg.tauLeg, cfg.tauLeg);
         if (j === 2) {
@@ -557,18 +603,46 @@
     function shape(cfg, form) {
       const go = (v, target, rate) => v + clamp(target - v, -rate * DT, rate * DT);
       // 다리받침이 내려와 있는 동안에는 발판이 바닥에 닿지 않는 높이를 지킨다
-      const clear = 0.53 * Math.sin(st.foot) - PIVOT.foot[1] + 0.09 - cfg.wheelR;
-      const want = st.dock ? LOAD.keys[0].y - cfg.wheelR : form.H ?? settings.height, H = Math.max(want, clear);
-      st.H = go(st.H, H, 0.14);
+      const under = 0.53 * Math.sin(st.foot) - PIVOT.foot[1] + 0.09 - cfg.wheelR;
+      const rough = st.rough > 0, fast = 0.05 * clamp((Math.abs(st.vx) - 0.9) / 1.2, 0, 1);
+      const high = form.H != null ? (rough && form.rough || form.H) : settings.height + (rough ? 0.05 : -fast) - 0.12 * st.save; // 평지에서는 빠를수록 몸을 낮춘다
+      const want = st.dock ? LOAD.keys[0].y - cfg.wheelR : high, H = Math.max(want, under);
+      st.H = go(st.H, H, st.save > 0.3 ? 0.5 : st.dock || st.moving ? 0.14 : 0.2);
       const ready = st.H + 0.02 > 0.53 * Math.sin(form.foot) - PIVOT.foot[1] + 0.09 - cfg.wheelR;
       st.back = go(st.back, form.back, 0.42);
       st.foot = go(st.foot, ready ? form.foot : 0, 0.5);
       // 등을 세우거나 다리를 내리는 동안에는 넓게 디딘다
-      const folding = Math.abs(st.back - form.back) > 0.25;
-      st.half = go(st.half, folding ? Math.max(0.6, form.half) : form.half, 0.2);
-      st.cx = go(st.cx, form.cx, 0.1);
-      st.moving = Math.abs(st.H - want) > 0.02 || Math.abs(st.back - form.back) > 0.02 || Math.abs(st.foot - form.foot) > 0.02 || Math.abs(st.half - form.half) > 0.03;
+      const folding = Math.abs(st.back - form.back) > 0.25, gather = form.half - (form.half - 0.4) * clamp(st.turnIn * 1.2, 0, 1) * (form.half > 0.4 ? 1 : 0);
+      const half = folding ? Math.max(0.5, form.half) : settings.form === 'bed' ? (rough ? 0.5 : gather) : rough && form.stride ? form.stride[0] : form.half;
+      st.half = go(st.half, st.H < 0.13 ? 0.4 : half, 0.25);
+      st.cx = go(st.cx, rough && form.stride ? form.stride[1] : form.cx, 0.1);
+      st.moving = (form.H == null && !st.dock ? st.H < settings.height - 0.2 : form.rough && !st.dock ? st.H < form.H - 0.02 || st.H > form.rough + 0.02 : Math.abs(st.H - want) > 0.02) || Math.abs(st.back - form.back) > 0.02 || Math.abs(st.foot - form.foot) > 0.02 || (settings.form === 'low' && Math.abs(st.half - form.half) > 0.03);
+      extend(clamp(st.drop + (st.dock ? 1 : -1) * DT / 1.2, 0, 1));
       fold();
+    }
+    // 앞 지형 읽기(30 Hz): 바퀴 앞쪽 높이를 광선으로 재어 턱이 보이면 미리 몸을 높이고 늦춘다
+    let tick = 0;
+    function terrain(fwd, vf) {
+      if (tick++ % 8) { st.rough = Math.max(0, st.rough - DT); return; }
+      const probe = (p, d, h) => {
+        const o = V(p.x + fwd.x * d, p.y + h, p.z + fwd.z * d);
+        const hitAt = world.castRay(new RAPIER.Ray(o, V(0, -1, 0)), 3, true, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC, groups(GRP.base, GRP.world));
+        return hitAt ? o.y - hitAt.timeOfImpact : null;
+      };
+      const dir = (Math.abs(st.vx) > 0.03 ? st.vx : vf) < 0 ? -1 : 1, r = R.cfg.wheelR;
+      let near = [0, 0], far = 0, wall = 9;
+      for (const L of R.legs) {
+        const h = L.wheel.translation(), g0 = h.y - r;
+        for (const d of [0.1, 0.18, 0.26]) { const y = probe(h, dir * d, 0.3); if (y != null && y - g0 > 0.09 && y - g0 < 0.28) near[L.front ? 0 : 1] = 1; }
+        const reach = 0.3 + Math.abs(st.vx) * 0.9;
+        if (Math.abs(st.vx) > 0.03) for (let d = 0.12; d <= reach; d += 0.11) { const y = probe(h, dir * d, 0.3), y0 = probe(h, dir * (d - 0.11), 0.3); if (y != null && y0 != null) { far = Math.max(far, Math.abs(y - y0)); if (Math.abs(y - y0) > 0.09) wall = Math.min(wall, d); } }
+      }
+      if (far > (settings.form === 'chair' ? 0.03 : 0.055)) st.rough = 1.6; else st.rough = Math.max(0, st.rough - DT);
+      // 턱을 오르는 쪽 바퀴의 짐을 덜도록 몸을 반대쪽으로 옮긴다
+      st.gnd = near;
+      const lead = (near[0] ? 0.09 : 0) - (near[1] ? 0.09 : 0);
+      st.lead += clamp(lead - st.lead, -0.02, 0.02);
+      st.cap += clamp((st.rough > 0 ? (settings.form === 'chair' ? 0.7 : 0.9) * (wall < 0.6 || near[0] || near[1] ? 0.4 : 1) : 9) - st.cap, -9, 0.1);
     }
     function fold() {
       R.backJoint.configureMotor(-st.back, 0, 9000, 500);
@@ -578,6 +652,7 @@
     // ---------- 구급차에 싣고 내리기 ----------
     // 열쇠 자세를 차례로 잇는다. 거꾸로 따라가면 내리기가 된다.
     // on: 각 구간에서 뒷다리(머리 쪽)와 앞다리(발 쪽)의 역할. hold는 높이를 떠받침, press는 바퀴를 눌러 굴림, air는 접어서 듦
+    const span = (p, q) => p.q || q.q ? 1.3 : Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.32;
     function loading() {
       const L = st.load, K = LOAD.keys;
       const base = R.base, bq = base.rotation(), bp = base.translation(), bx = rotate(bq, X), up = rotate(bq, Y), w = base.angvel(), vb = base.linvel();
@@ -587,7 +662,7 @@
       let i = Math.min(L.k, K.length - 2);
       if (L.dir) {
         const a = K[i], b = K[i + 1];
-        const T = Math.max(0.7, Math.abs(b.x - a.x) / 0.3, Math.abs(b.y - a.y) / 0.08, Math.hypot(b.r[0] - a.r[0], b.r[1] - a.r[1]) / 0.32, Math.hypot(b.f[0] - a.f[0], b.f[1] - a.f[1]) / 0.32);
+        const T = Math.max(0.7, Math.abs(b.x - a.x) / 0.3, Math.abs(b.y - a.y) / 0.08, span(a.r, b.r), span(a.f, b.f));
         if ((L.err || 0) < 0.07) L.u += L.dir * DT / T;
         if (L.u >= 1) { if (L.k < K.length - 2) { L.k++; L.u = 0; } else { L.k = K.length - 2; L.u = 1; L.dir = 0; L.done = 'in'; } }
         if (L.u < 0) { if (L.k > 0) { L.k--; L.u = 1; } else { L.k = 0; L.u = 0; L.dir = 0; L.done = 'out'; } }
@@ -597,7 +672,7 @@
       const x = mix(a.x, b.x), y = mix(a.y, b.y), on = LOAD.on[i];
       const vGoal = L.x == null ? 0 : (x - L.x) / DT; L.x = x;
       L.name = LOAD.names[i][L.dir < 0 ? 1 : 0];
-      st.H = y - R.cfg.wheelR; st.back = st.foot = 0; fold();
+      st.H = y - R.cfg.wheelR; st.back = st.foot = 0; extend(1); fold();
 
       const dz = COURSE.amb.z - bp.z;
       const v = clamp(vGoal + 2.5 * (x - bp.x), -0.5, 0.5), wz = clamp(-1.6 * yaw, -0.3, 0.3), vz = clamp(1.2 * dz, -0.12, 0.12);
@@ -605,22 +680,27 @@
       for (const g of R.legs) {
         g.hub = g.wheel.translation(); g.hubV = g.wheel.linvel(); g.hipW = add(bp, rotate(bq, g.hip));
         const m = on[g.front ? 1 : 0], A = g.front ? a.f : a.r, B = g.front ? b.f : b.r;
-        let tx = mix(A[0], B[0]) - g.hip.x; const ty = mix(A[1], B[1]);
-        
+        const ang = (P) => P.q || legIK(R.cfg, P[0] - g.hip.x, P[1] - y, P[2] || 1), qa = ang(A), qb = ang(B);
+        const free = m === 'air', qt = [mix(qa[0], qb[0]), mix(qa[1], qb[1])];
+        let tx = free ? R.cfg.L1 * Math.sin(qt[0]) + R.cfg.L2 * Math.sin(qt[0] + qt[1]) : mix(A[0], B[0]) - g.hip.x;
+        const ty = free ? y - R.cfg.L1 * Math.cos(qt[0]) - R.cfg.L2 * Math.cos(qt[0] + qt[1]) : mix(A[1], B[1]);
+        g.pd = null;
         const hipV = add(vb, cross(w, sub(g.hipW, base.worldCom()))), relV = sub(g.hubV, hipV), rel = sub(g.hub, g.hipW);
         // 주행에서 넘어온 순간의 발 자리와 하중에서 시작해 부드럽게 잇는다
         if (g.txl == null) { g.shift = dot(rel, fwd) - tx; g.integ = g.f || null; }
         g.shift *= 1 - 4 * DT; tx += g.shift;
         const outV = g.txl == null ? 0 : (tx - g.txl) / DT; g.txl = g.tx = tx;
-        const Fx = clamp(20000 * (tx - dot(rel, fwd)) - 1300 * (dot(relV, fwd) - outV), -2600, 2600);
-        if (g.integ == null) g.integ = L.k === 0 ? 640 : 0;
+        let Fx = clamp(20000 * (tx - dot(rel, fwd)) - 1300 * (dot(relV, fwd) - outV), -2600, 2600);
+        if (g.integ == null) g.integ = L.k === 0 ? (R.bodies.reduce((a, o) => a + o.mass(), 0) - 60 + patient.mass) * G / 4 : 0;
         let Fy;
         if (m === 'air') {
           g.integ *= 1 - 3.5 * DT; // 받치던 하중을 서서히 넘긴 뒤 접는다
-          Fy = clamp(9000 * (ty - g.hub.y) - 320 * g.hubV.y, -1500, 1500) - g.integ;
-          err = Math.max(err, Math.abs(ty - g.hub.y), Math.abs(tx - dot(rel, fwd)));
-        } else if (m === 'press') { g.integ += (190 - g.integ) * 3.5 * DT; Fy = -g.integ + clamp(-1500 * (g.hub.y - ty), -200, 0); }
+          Fx = 0; Fy = -g.integ; g.air = Math.min(1, (g.air || 0) + DT / 0.4); g.pd = { q: qt, k: g.air };
+          err = Math.max(err, 0.3 * Math.abs(wrap(qt[0] - (g.hipA ?? qt[0]))), 0.3 * Math.abs(wrap(qt[1] - (g.knee ?? qt[1]))));
+        } else if (m === 'press') { g.air = 0; g.integ += ((i > 5 && i < 10 ? 60 : 190) - g.integ) * 3.5 * DT; // 앞다리가 떠 있으면 꽁무니를 들지 않게 살짝만 누른다
+          Fy = -g.integ + clamp(-1500 * (g.hub.y - ty), -200, 0); }
         else {
+          g.air = 0;
           const e = y - g.hipW.y; g.integ = clamp(g.integ + 9000 * e * DT, 0, 1700);
           Fy = -clamp(g.integ + 14000 * e - 1100 * hipV.y, 0, 2400);
         }
@@ -636,7 +716,8 @@
       L.err = err;
       st.power += (power - st.power) * 0.01; st.yaw = yaw; st.vx = st.vz = st.wz = st.ax = st.az = st.aw = 0;
       observe(bq, vf, vr, w, up, bx);
-      if (L.done === 'out') { // 땅에 완전히 내려섰으면 보통 주행으로 넘긴다
+      if (L.done === 'out') {
+        for (const g of R.legs) g.pd = null; // 땅에 완전히 내려섰으면 보통 주행으로 넘긴다
         st.load = null; st.headRef = yaw; st.posErr = 0; st.half = (K[0].f[0] - K[0].r[0]) / 2; st.cx = (K[0].f[0] + K[0].r[0]) / 2; st.hubYv = 0;
         resetTrip();
       }
@@ -657,10 +738,13 @@
         return { vx: 0, wz: 0, vz: 0 };
       }
       if (st.moving && p.x < k.x + 0.6) return { vx: 0, wz: 0, vz: 0 };
-      // 옆으로 어긋난 채 너무 가까우면 먼저 옆으로 맞춘다
-      const near = Math.abs(dz) > 0.25 || Math.abs(yaw) > 0.25 ? Math.max(dx, 0.7 + dx) : dx, c = Math.cos(yaw), s = Math.sin(yaw);
-      const vx = clamp(0.9 * (dx < 0 ? Math.min(0, near) : dx), -0.9, 0.5), vz = clamp(1.1 * dz, -0.5, 0.5);
-      return { vx: vx * c - vz * s, vz: vx * s + vz * c, wz: clamp(-1.4 * yaw, -0.5, 0.5) };
+      // 바퀴가 옆으로는 구르지 않으므로, 어긋난 만큼 앞으로 나가 거리를 번 뒤 비스듬히 물러난다
+      const room = p.x - k.x, need = Math.abs(dz) < 0.04 && Math.abs(yaw) < 0.04 ? 0 : 0.35 + 3.6 * Math.abs(dz) + 1.2 * Math.abs(yaw);
+      if (st.out == null) st.out = false;
+      if (room < need * 0.45) st.out = true; else if (room > need) st.out = false;
+      const vx = st.out ? 0.5 : clamp(0.9 * dx, -0.8, 0.4);
+      const slide = clamp(dz * 1.4, -0.34, 0.34) * Math.abs(st.vx);
+      return { vx, vz: slide, wz: clamp(-1.4 * yaw, -0.4, 0.4) * (Math.abs(st.vx) > 0.05 || Math.abs(yaw) > 0.2 ? 1 : 0.4) };
     }
     function load(dir) { if (st.load && !st.load.dir) { st.load.dir = dir; st.load.done = null; } }
 
@@ -773,39 +857,75 @@
     };
   }
 
-  // ---------- 자율주행: 경유점을 따라가는 순수 추종 ----------
+  // ---------- 자율주행: 모퉁이를 둥글린 길을 따라가는 순수 추종 ----------
+  // 꺾이는 점마다 원호에 가까운 곡선을 넣고, 굽은 정도에 맞춰 미리 속도를 줄인다
+  function smoothPath(path, i0, from) {
+    const P = path.slice(i0).map(([x, z, v, form], k) => ({ x, z, v, form, i: i0 + k }));
+    P.unshift({ ...from, v: P[0] ? P[0].v : 1, form: P[0] && P[0].form, i: i0 });
+    const out = [], step = 0.2;
+    const put = (x, z, q) => { const l = out[out.length - 1]; if (!l || Math.hypot(x - l.x, z - l.z) > 0.02) out.push({ x, z, v: q.v, form: q.form, i: q.i }); };
+    const line = (a, b, q) => { const l = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(l / step)); for (let k = 1; k <= n; k++) put(a.x + (b.x - a.x) * k / n, a.z + (b.z - a.z) * k / n, q); };
+    if (P.length < 2) return out;
+    let at = P[0]; put(at.x, at.z, P[1]);
+    for (let k = 1; k < P.length; k++) {
+      const p = P[k], q = P[k + 1];
+      if (!q) { line(at, p, p); break; }
+      const l1 = Math.hypot(p.x - P[k - 1].x, p.z - P[k - 1].z), l2 = Math.hypot(q.x - p.x, q.z - p.z);
+      const u = { x: (p.x - P[k - 1].x) / (l1 || 1), z: (p.z - P[k - 1].z) / (l1 || 1) }, w = { x: (q.x - p.x) / (l2 || 1), z: (q.z - p.z) / (l2 || 1) };
+      const bend = Math.acos(clamp(u.x * w.x + u.z * w.z, -1, 1));
+      if (bend < 0.05) { line(at, p, p); at = p; continue; }
+      const t = Math.min(3, l1 / 2, l2 / 2), a = { x: p.x - u.x * t, z: p.z - u.z * t }, b = { x: p.x + w.x * t, z: p.z + w.z * t };
+      line(at, a, p);
+      const n = Math.max(3, Math.ceil(t * 1.7 / step));
+      for (let m = 1; m <= n; m++) { const s = m / n, c = 1 - s; put(c * c * a.x + 2 * c * s * p.x + s * s * b.x, c * c * a.z + 2 * c * s * p.z + s * s * b.z, s < 0.5 ? p : q); }
+      at = b;
+    }
+    let s = 0;
+    out.forEach((o, k) => {
+      if (k) s += Math.hypot(o.x - out[k - 1].x, o.z - out[k - 1].z);
+      o.s = s;
+      const a = out[Math.max(0, k - 2)], b = out[Math.min(out.length - 1, k + 2)];
+      const h1 = Math.atan2(o.z - a.z, o.x - a.x), h2 = Math.atan2(b.z - o.z, b.x - o.x), l = (Math.hypot(o.x - a.x, o.z - a.z) + Math.hypot(b.x - o.x, b.z - o.z)) / 2;
+      const c = k > 1 && k < out.length - 2 ? Math.abs(wrap(h2 - h1)) / (l || 1) : 0;
+      o.v = Math.min(o.v, Math.sqrt(0.75 / Math.max(c, 0.05)));
+    });
+    if (out.length) out[out.length - 1].v = 0.12;
+    for (let k = out.length - 2; k >= 0; k--) o2(out, k);
+    return out;
+    function o2(L, k) { L[k].v = Math.min(L[k].v, Math.sqrt(L[k + 1].v ** 2 + 2 * 0.55 * (L[k + 1].s - L[k].s))); }
+  }
   function createPilot(COURSE) {
-    let i = 0, path = COURSE.path;
+    let i = 0, path = COURSE.path, pts = null, at = 0, form = 'bed', arrived = false;
+    const stop = { vx: 0, wz: 0, vz: 0, brake: false };
     return {
       get index() { return i; },
-      goto(k, other) { i = k; path = other || COURSE.path; },
+      goto(k, other) { i = k; path = other || COURSE.path; pts = null; arrived = false; },
       get path() { return path; },
-      get done() { return i >= path.length; },
+      get done() { return arrived || i >= path.length; },
+      // 길에 자세가 정해지지 않은 곳에서 쓸 자세: 들것 또는 의자
+      get form() { return form; }, set form(f) { form = f === 'chair' ? 'chair' : 'bed'; },
       command(sim) {
         const p = sim.robot.base.translation(), yaw = sim.state.yaw;
-        while (i < path.length) {
-          const [x, z] = path[i], prev = i ? path[i - 1] : [p.x - 1, p.z];
-          const ux = x - prev[0], uz = z - prev[1], l = Math.hypot(ux, uz) || 1;
-          const along = ((x - p.x) * ux + (z - p.z) * uz) / l; // 구간 방향으로 남은 거리
-          if (along < 0.35) i++; else break;
-        }
-        if (i >= path.length) return { vx: 0, wz: 0, vz: 0, brake: false };
-        const [x, z, v, form = 'bed'] = path[i], a = i ? path[i - 1] : [p.x, p.z];
+        if (this.done) return stop;
+        if (!pts || Math.hypot(pts[at].x - p.x, pts[at].z - p.z) > 2.5) { pts = smoothPath(path, i, { x: p.x, z: p.z }); at = 0; }
+        for (let k = at, best = 1e9; k < pts.length && pts[k].s < pts[at].s + 1.5; k++) { const d = Math.hypot(pts[k].x - p.x, pts[k].z - p.z); if (d < best) { best = d; at = k; } }
+        const here = pts[at], end = pts[pts.length - 1];
+        i = here.i;
+        if (end.s - here.s < 0.3) { arrived = true; i = path.length; return stop; }
+        const need = here.form || form;
         // 이 구간에 맞는 자세가 아니면 멈춰서 바꾼다
-        if (sim.settings.form !== form) { if (Math.abs(sim.state.speed) < 0.1) sim.set('form', form); return { vx: 0, wz: 0, vz: 0, brake: false }; }
-        if (sim.state.moving) return { vx: 0, wz: 0, vz: 0, brake: false };
-        // 구간 선 위에서 앞쪽 1.6 m 지점을 조준한다
-        const ux = x - a[0], uz = z - a[1], l = Math.hypot(ux, uz) || 1;
-        const s = clamp(((p.x - a[0]) * ux + (p.z - a[1]) * uz) / l + 1.6, 0, l + 1.2);
-        const gx = a[0] + ux / l * s, gz = a[1] + uz / l * s;
-        const err = wrap(Math.atan2(-(gz - p.z), gx - p.x) - yaw);
-        const last = i === path.length - 1 ? clamp(Math.hypot(x - p.x, z - p.z) * 0.8, 0.15, 9) : 9;
-        const slow = clamp(1.25 - Math.abs(err) * 1.5, 0.12, 1);
-        return { vx: Math.min(v, last) * slow, wz: clamp(err * 1.8, -0.9, 0.9), vz: 0, brake: false };
+        if (sim.settings.form !== need) { if (Math.abs(sim.state.speed) < 0.1) sim.set('form', need); return stop; }
+        if (sim.state.moving) return stop;
+        const ahead = 0.9 + 0.45 * Math.abs(sim.state.speed);
+        let k = at; while (k < pts.length - 1 && pts[k].s < here.s + ahead) k++;
+        const dx = pts[k].x - p.x, dz = pts[k].z - p.z, far = Math.max(0.5, Math.hypot(dx, dz)), err = wrap(Math.atan2(-dz, dx) - yaw);
+        if (Math.abs(err) > 0.8) return { vx: 0, wz: clamp(err, -0.6, 0.6), vz: 0, brake: false }; // 크게 틀어졌으면 제자리에서 먼저 돈다
+        const vx = here.v * clamp(1.3 - Math.abs(err), 0.4, 1), v = Math.max(0.25, Math.abs(sim.state.speed));
+        return { vx, wz: clamp(2 * v * Math.sin(err) / far, -0.8, 0.8), vz: 0, brake: false };
       },
     };
   }
 
-  root.SIM = { createSim, createPilot, ROBOTS, FORMS, LEGS, BODY, DECK, FORK, PIVOT, HIP, DT };
+  root.SIM = { createSim, createPilot, ROBOTS, FORMS, LEGS, BODY, DECK, TRACK, ROLLER, PIVOT, HIP, DT };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.SIM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
