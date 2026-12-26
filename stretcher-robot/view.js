@@ -3,7 +3,7 @@
   'use strict';
 
   root.createView = function createView(THREE, canvas, sim, COURSE) {
-    const { DECK } = root.SIM;
+    const { DECK, FORK, PIVOT, HIP } = root.SIM;
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -15,7 +15,7 @@
     const M = (color, roughness = 0.6, metalness = 0, extra) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
     const mat = {
       shell: M('#f1efe9', 0.35, 0.05), graphite: M('#3b3f43', 0.5, 0.2), steel: M('#a9adb0', 0.28, 0.9), rubber: M('#26272a', 0.9),
-      orange: M('#e2491b', 0.5), pad: M('#c93a16', 0.62), padDark: M('#8f2810', 0.65), belt: M('#f0c419', 0.7), skin: M('#d9a27e', 0.7),
+      orange: M('#e2491b', 0.5), pad: M('#2b2c2f', 0.6), padDark: M('#17181a', 0.65), lime: M('#c6dc1e', 0.45), red: M('#c8201a', 0.42), blue: M('#2f5f9e', 0.7), liner: M('#e9ebe8', 0.6), belt: M('#f0c419', 0.7), skin: M('#d9a27e', 0.7),
       hair: M('#231c18', 0.9), shirt: M('#5f7f95', 0.9), pants: M('#39424c', 0.95), shoe: M('#d8d4cc', 0.8),
       glass: M('#1a2730', 0.08, 0.5), alu: M('#cfd2d3', 0.35, 0.75), silver: M('#8d9499', 0.38, 0.7),
       led: new THREE.MeshBasicMaterial({ color: '#dff4ff' }), lamp: new THREE.MeshBasicMaterial({ color: '#fff6dc' }),
@@ -41,7 +41,7 @@
     const surf = {
       ground: M('#ffffff', 0.95, 0, { map: tConcrete }), asphalt: M('#ffffff', 0.95, 0, { map: tAsphalt }),
       gravel: M('#ffffff', 1, 0, { map: tGravel }), curb: M('#d9d5cb', 0.9), stair: M('#a39e93', 0.9), bump: M('#e8b913', 0.75),
-      brick: M('#a4472c', 0.9), wood: M('#b98d57', 0.85), cone: M('#ea4b14', 0.6),
+      brick: M('#a4472c', 0.9), wood: M('#b98d57', 0.85), slab: M('#ffffff', 0.95, 0, { map: tConcrete }), lift: M('#b9bdbd', 0.4, 0.55), cone: M('#ea4b14', 0.6),
       wet: M('#6d8794', 0.08, 0.15, { transparent: true, opacity: 0.62 }),
     };
 
@@ -145,6 +145,7 @@
 
     // ---------- 훈련장 ----------
     const site = new THREE.Group(); scene.add(site);
+    const wall0 = M('#ebe6da', 0.85);
     {
       const uvWorld = (g) => { // 월드 좌표로 질감을 붙인다
         const p = g.attributes.position, uv = new Float32Array(p.count * 2), n = g.attributes.normal;
@@ -168,7 +169,7 @@
       flat(6.4, 9.6, surf.asphalt, 70, 0.003, -8); flat(6.4, 9.6, surf.asphalt, -5, 0.003, -24);
       // 구간 이름을 바닥에 쓴다
       const word = (t, x, z, r = 0, w = 3.6) => { const m = label(t, w, w * 0.25, { fg: '#f4f1e8', size: 0.8 }); m.rotation.set(-Q, 0, r - Q); m.position.set(x, 0.01, z); m.receiveShadow = true; site.add(m); };
-      word('방지턱', 7, 0); word('엇갈린 턱', 16.2, 0); word('연석', 30, 0); word('옆경사', 43, 0);
+      word('방지턱', 7, 0); word('낮은 틈', 53.4, -32); word('승강기', 23, 4.1, -Q); word('엇갈린 턱', 16.2, 0); word('연석', 30, 0); word('옆경사', 43, 0);
       word('언덕', 63, -16, Math.PI); word('자갈밭', 32.6, -16, Math.PI); word('잔해', 14.4, -16, Math.PI);
       word('계단', 3.4, -32); word('슬라럼', 22.4, -32); word('젖은 노면', 45.6, -32);
       for (const [x, z, r] of [[66, 0, 0], [70, -8, Q], [2, -16, Math.PI], [-5, -24, Q]]) {
@@ -200,20 +201,93 @@
         for (let x = 36; x < 60; x += 2.4) { const h = x > 50 ? 2.1 * (60 - x) / 10 : x < 45 ? 2.1 * (x - 35) / 10 : 2.1; put(site, cyl(0.025, h + 0.85, 8), mat.steel, x, (h + 0.85) / 2, z); }
       }
 
-      // 구급차
-      const amb = new THREE.Group(); amb.position.set(-5.6, 0, 4.9); amb.rotation.y = 0.12; site.add(amb);
-      put(amb, rbox(3.6, 1.95, 2, 0.12), mat.shell, -0.6, 1.45, 0);
-      put(amb, plate([[1.2, 0.48], [2.75, 0.48], [2.8, 1.1], [2.2, 1.28], [1.65, 2.05], [1.2, 2.05]], 1.94, 0.05), mat.shell);
-      put(amb, plate([[1.5, 1.3], [2.1, 1.3], [1.62, 1.92], [1.5, 1.92]], 1.98, 0.01), mat.glass);
-      put(amb, box(0.03, 0.72, 1.66), mat.glass, 1.96, 1.66, 0, 0, 0, 0.62);
-      put(amb, box(3.6, 0.34, 2.03), mat.orange, -0.6, 1.02, 0); put(amb, box(1.5, 0.2, 1.985), mat.orange, 1.95, 0.92, 0);
-      for (const x of [-1.6, 1.95]) for (const z of [-0.9, 0.9]) { put(amb, cyl(0.37, 0.24), mat.rubber, x, 0.37, z, Q); put(amb, cyl(0.2, 0.26), mat.steel, x, 0.37, z, Q); }
-      put(amb, rbox(0.3, 0.14, 1.5, 0.05), M('#d02414', 0.25, 0, { emissive: '#7a0f05' }), 1.1, 2.48, 0);
-      for (const s of [-1, 1]) { const t = label('119 구급훈련', 2.3, 0.5, { fg: '#c9330f', size: 0.72 }); t.position.set(-0.6, 1.72, s * 1.012); if (s < 0) t.rotation.y = Math.PI; amb.add(t); }
+      // 구급차: 스타리아급 승합차를 본뜬 개조차. 뒷문이 +x를 본다
+      {
+        const A = COURSE.amb, amb = new THREE.Group(); amb.position.set(A.edge, 0, A.z); site.add(amb);
+        const tail = 0.04, nose = -5.2, cab = -2.78, ax = [-1.02, -4.3], R = 0.43, belt = 1.06;
+        const curve = [[nose, 0.78], [nose + 0.05, 0.95], [nose + 0.5, 1.22], [nose + 1.1, 1.62], [nose + 1.62, 1.9], [nose + 2.3, 2.02]];
+        const ext = (sh, d, m, z = 0) => { const g = new THREE.ExtrudeGeometry(sh, { depth: d - 0.02, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01, bevelSegments: 2, curveSegments: 24 }); g.translate(0, 0, -(d - 0.02) / 2); return put(amb, g, m, 0, 0, z); };
+        const low = (x0, x1) => { // 바퀴 자리를 판 아랫단
+          const h = new THREE.Shape(); h.moveTo(x0, 0.34);
+          for (const c of [...ax].reverse()) if (c > x0 && c < x1) { h.lineTo(c - R, 0.34); h.absarc(c, 0.36, R, Math.PI, 0, true); h.lineTo(c + R, 0.34); }
+          h.lineTo(x1, 0.34); h.lineTo(x1, belt); if (x0 < cab - 1) { h.lineTo(nose + 0.2, belt); h.lineTo(nose, 0.8); h.lineTo(nose - 0.02, 0.5); } else h.lineTo(x0, belt); h.closePath(); return h;
+        };
+        const high = (x0, x1) => { const h = new THREE.Shape(); h.moveTo(x1, belt); if (x0 < cab - 1) { h.lineTo(nose + 0.2, belt); for (const [x, y] of curve.slice(2)) h.lineTo(x, y); } else { h.lineTo(x0, belt); h.lineTo(x0, 2.02); } h.lineTo(x1, 2.02); h.closePath(); return h; };
+        ext(low(nose, cab), 1.96, mat.lime); ext(high(nose, cab), 1.92, mat.shell);
+        for (const s of [-1, 1]) { ext(low(cab - 0.01, tail), 0.09, mat.lime, s * 0.93); ext(high(cab - 0.01, tail), 0.09, mat.shell, s * 0.91); }
+        // 앞유리, 옆창, 전조등
+        const ws = put(amb, rbox(1.36, 0.02, 1.7, 0.01), mat.glass, nose + 1.05, 1.6, 0); ws.rotation.z = Math.atan2(0.72, 1.14);
+        for (const s of [-1, 1]) {
+          const w = new THREE.Shape([[nose + 0.95, 1.14], [cab - 0.18, 1.14], [cab - 0.18, 1.84], [nose + 1.72, 1.84]].map((q) => new THREE.Vector2(...q)));
+          ext(w, 0.03, mat.glass, s * 0.955); put(amb, box(0.05, 0.7, 0.036), mat.shell, nose + 1.95, 1.49, s * 0.957);
+          put(amb, rbox(0.2, 0.24, 0.1, 0.04), mat.graphite, nose + 1.05, 1.3, s * 1.08);
+          put(amb, box(0.06, 0.26, 0.2), mat.lamp, nose + 0.0, 0.66, s * 0.78).castShadow = false;
+          for (const c of ax) { put(amb, cyl(0.345, 0.24, 40), mat.rubber, c, 0.345, s * 0.84, Q); put(amb, cyl(0.225, 0.25, 32), mat.silver, c, 0.345, s * 0.845, Q); put(amb, cyl(0.06, 0.26, 20), mat.graphite, c, 0.345, s * 0.847, Q); }
+          // 붉은 띠와 미닫이문 이음새, 심전도 무늬
+          put(amb, box(-cab + tail + 1.98, 0.1, 0.012), mat.red, (tail + cab - 1.98) / 2, belt + 0.07, s * 0.985).castShadow = false;
+          for (const x of [cab + 0.1, cab + 1.12]) put(amb, box(0.012, 1.5, 0.01), mat.graphite, x, 1.2, s * 0.977).castShadow = false;
+          put(amb, box(1.7, 0.03, 0.02), mat.graphite, cab + 1.75, 1.32, s * 0.965).castShadow = false;
+          const beat = tube(amb, [[-2.6, 1.42, 0], [-2.3, 1.42, 0], [-2.2, 1.62, 0], [-2.1, 1.16, 0], [-2.0, 1.86, 0], [-1.9, 1.3, 0], [-1.82, 1.42, 0], [-1.6, 1.42, 0]].map(([x, y]) => [x, y + 0.02, s * 0.962]), 0.011, mat.red); beat.castShadow = false;
+          const t = label('119', 0.8, 0.34, { fg: '#c8201a', size: 0.98 }); t.position.set(-0.95, 1.66, s * 0.968); if (s < 0) t.rotation.y = Math.PI; amb.add(t);
+          const u = label('구급훈련', 0.72, 0.17, { fg: '#c8201a', size: 0.85 }); u.position.set(-0.95, 1.42, s * 0.968); if (s < 0) u.rotation.y = Math.PI; amb.add(u);
+          // 뒤 기둥과 세로로 긴 후미등
+          put(amb, box(0.05, 0.72, 0.13), M('#d01c14', 0.25, 0, { emissive: '#8a0d06' }), tail + 0.025, 1.5, s * 0.9);
+          put(amb, box(0.05, 0.14, 0.13), mat.shell, tail + 0.025, 1.06, s * 0.9);
+          // 높인 지붕의 옆면
+          put(amb, box(3.5, 0.5, 0.05), mat.shell, -1.7, 2.24, s * 0.86); put(amb, box(3.2, 0.13, 0.02), mat.red, -1.75, 2.3, s * 0.89).castShadow = false;
+        }
+        put(amb, box(3.5, 0.05, 1.77), mat.shell, -1.7, 2.51, 0); put(amb, plate([[0, 0], [0.34, 0.5], [0.34, 0]], 1.76, 0.01), mat.shell, -3.8, 2.02, 0);
+        put(amb, box(0.05, 0.22, 1.72), mat.shell, tail, 2.4, 0);
+        const redLamp = M('#d61a10', 0.2, 0, { emissive: '#a01008' });
+        put(amb, rbox(0.24, 0.13, 1.5, 0.05), redLamp, -3.05, 2.6, 0); put(amb, rbox(0.12, 0.1, 1.3, 0.03), redLamp, -0.12, 2.58, 0);
+        // 환자실
+        put(amb, box(-cab + tail, 0.1, 1.76), mat.alu, (cab + tail) / 2, A.deck - 0.05, 0);
+        put(amb, box(0.05, 1.8, 1.76), mat.liner, cab + 0.02, A.deck + 0.9, 0); put(amb, box(-cab, 0.03, 1.7), mat.liner, cab / 2, 2.46, 0);
+        for (const s of [-1, 1]) put(amb, box(-cab - 0.02, 1.42, 0.03), mat.liner, cab / 2, A.deck + 0.72, s * 0.85);
+        const strip = new THREE.MeshBasicMaterial({ color: '#f4fbff' }); for (const s of [-1, 1]) put(amb, box(2.3, 0.02, 0.08), strip, -1.4, 2.435, s * 0.45).castShadow = false;
+        const lamp = new THREE.PointLight('#eaf6ff', 5, 4.5, 1.6); lamp.position.set(-1.1, 2.2, 0); amb.add(lamp);
+        put(amb, rbox(2.1, 0.55, 0.26, 0.03), mat.shell, -1.6, 2.1, -0.7); for (let i = 0; i < 3; i++) put(amb, box(0.6, 0.36, 0.01), mat.glass, -2.28 + i * 0.68, 2.1, -0.565).castShadow = false;
+        put(amb, rbox(1.9, 0.34, 0.05, 0.02), mat.blue, -1.5, 1.62, 0.815); put(amb, rbox(1.9, 0.3, 0.05, 0.02), mat.blue, -1.5, 1.6, -0.815);
+        tube(amb, [[-0.4, 2.38, 0.3], [-0.42, 2.3, 0.3], [-2.4, 2.3, 0.3], [-2.42, 2.38, 0.3]], 0.016, M('#f0c419', 0.4));
+        // 바닥 고정 레일
+        for (const s of [-1, 1]) put(amb, box(2.4, 0.012, 0.05), mat.graphite, -1.35, A.deck + 0.005, s * 0.24); put(amb, box(2.3, 0.016, 0.07), M('#f0c419', 0.5), -1.35, A.deck + 0.007, 0);
+        put(amb, plate([[0, 0], [0.09, -0.02], [0.09, -0.05], [0, -0.08]], 1.6, 0.004), mat.steel, 0, A.deck, 0);
+        put(amb, rbox(0.12, 0.3, 1.94, 0.04), mat.lime, tail - 0.02, 0.44, 0); put(amb, box(0.02, 0.07, 1.6), mat.red, tail + 0.045, 0.5, 0);
+        // 위로 열린 한 장짜리 뒷문
+        const gate = new THREE.Group(); gate.position.set(tail - 0.02, 2.3, 0); gate.rotation.z = 0.2; amb.add(gate);
+        put(gate, rbox(1.55, 0.06, 1.74, 0.03), mat.shell, 0.78, 0.03, 0); put(gate, rbox(0.62, 0.02, 1.3, 0.01), mat.glass, 0.5, 0.066, 0);
+        { // 안쪽의 빗금 반사띠
+          const c = document.createElement('canvas'); c.width = 512; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#d9e021'; g.fillRect(0, 0, 512, 128); g.fillStyle = '#d3201a';
+          for (let i = -2; i < 9; i++) { const m = i < 4 ? 1 : -1, x = i * 64 + (m > 0 ? 0 : 64); g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 32, 0); g.lineTo(x + 32 + m * 64, 128); g.lineTo(x + m * 64, 128); g.fill(); }
+          const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+          const q = new THREE.Mesh(new THREE.PlaneGeometry(1.66, 0.5), M('#ffffff', 0.5, 0, { map: t, side: THREE.DoubleSide })); q.rotation.set(Q, 0, Q); q.position.set(1.2, -0.004, 0); gate.add(q);
+        }
+        for (const s of [-1, 1]) { const a = new THREE.Vector3(tail - 0.05, 1.75, s * 0.8), b = new THREE.Vector3(tail + 0.6, 2.4, s * 0.8), d = b.clone().sub(a), m = put(amb, cyl(0.012, d.length(), 10), mat.steel); m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); }
+      }
+
+      // 승강기
+      {
+        const L = COURSE.lift, g = new THREE.Group(); g.position.set(L.x, 0, L.z); site.add(g);
+        put(g, box(L.w + 1.1, 0.75, 0.3), wall0, 0, L.h + 0.37, 0.15); for (const s of [-1, 1]) put(g, box(0.47, L.h, 0.3), wall0, s * (L.w / 2 + 0.315), L.h / 2, 0.15);
+        put(g, box(L.w + 0.2, 0.1, L.d + 0.1), mat.shell, 0, L.h + 0.05, L.d / 2); put(g, box(L.w, 0.012, L.d), mat.graphite, 0, 0.012, L.d / 2);
+        put(g, box(1.1, 0.02, 1), new THREE.MeshBasicMaterial({ color: '#fbf6e6' }), 0, L.h - 0.02, L.d / 2).castShadow = false; const l = new THREE.PointLight('#fff3d8', 4, 4, 1.5); l.position.set(0, 2, L.d / 2); g.add(l);
+        tube(g, [[-0.6, 0.9, L.d - 0.06], [0.6, 0.9, L.d - 0.06]], 0.018, mat.steel); put(g, rbox(0.1, 0.22, 0.03, 0.01), mat.graphite, L.w / 2 + 0.32, 1.15, -0.01);
+        const t = label('승강기', 1.3, 0.34, { fg: '#c9330f', size: 0.86 }); t.rotation.y = Math.PI; t.position.set(0, L.h + 0.38, -0.006); g.add(t);
+      }
+      // 무너진 슬래브
+      {
+        const G = COURSE.GATE, z = COURSE.LANE.C;
+        for (const e of [-1, 1]) { const m = label('', 4.4, 0.28, {}), c = m.material.map.image, k = c.getContext('2d'); k.fillStyle = '#e8b913'; k.fillRect(0, 0, c.width, c.height); k.fillStyle = '#26272a'; for (let i = -1; i < 18; i++) { k.beginPath(); k.moveTo(i * 60, 0); k.lineTo(i * 60 + 30, 0); k.lineTo(i * 60 + 80, c.height); k.lineTo(i * 60 + 50, c.height); k.fill(); }
+          m.material.map.needsUpdate = true; m.rotation.y = e * Q; m.position.set(G.x + e * (G.len / 2 + 0.004), G.clear + 0.14, z); site.add(m); }
+        const t = label('높이 78 cm', 1.5, 0.36, { bg: '#fffdf9', fg: '#1f1c19', size: 0.72 }); t.rotation.y = -Q; t.position.set(G.x - G.len / 2 - 0.02, G.clear + 0.5, z); site.add(t);
+        let q = 9; const rn = () => (q = (q * 16807) % 2147483647) / 2147483647;
+        for (let i = 0; i < 16; i++) { const w = 0.16 + rn() * 0.3; put(site, box(w * 1.5, w, w * 1.2), surf.slab, G.x + (rn() - 0.5) * 3, i % 3 ? w * 0.4 : G.clear + 0.28 + w * 0.3, z + (i % 2 ? 1 : -1) * (i % 3 ? 2.4 + rn() * 0.5 : rn() * 1.7), rn(), rn() * 3, rn()); }
+        for (let i = 0; i < 7; i++) tube(site, [[G.x + 1.2, G.clear + 0.14, z - 1.8 + i * 0.6], [G.x + 1.5, G.clear + 0.15, z - 1.78 + i * 0.6], [G.x + 1.62 + rn() * 0.2, G.clear + 0.05 + rn() * 0.4, z - 1.75 + i * 0.6]], 0.008, M('#7a4a33', 0.8));
+      }
 
       // 병원(도착점)
       const hos = new THREE.Group(); hos.position.set(74, 0, -32); site.add(hos);
-      const wall = M('#ebe6da', 0.85);
+      const wall = wall0;
       put(hos, box(12, 9, 22), wall, 0.5, 4.5, 0);
       for (let f = 0; f < 3; f++) for (let i = 0; i < 7; i++) if (f || Math.abs(i - 3) > 1) {
         put(hos, box(0.1, 1.5, 1.9), mat.glass, -5.53, 1.9 + f * 2.8, -9 + i * 3).castShadow = false;
@@ -254,7 +328,7 @@
         site.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: c, roughness: 1, side: THREE.DoubleSide })));
       };
       hill(160, 120, 26, '#6f8464', 1); hill(160, 165, 48, '#7f9690', 4);
-      for (const [x, z] of [[0, 5.4], [24, 5.4], [54, 5.4], [0, -8], [30, -8], [58, -8], [0, -24], [30, -24], [58, -24]]) {
+      for (const [x, z] of [[0, 5.4], [27.5, 5.4], [54, 5.4], [0, -8], [30, -8], [58, -8], [0, -24], [30, -24], [58, -24]]) {
         put(site, cyl(0.07, 6, 10, 0.05), mat.steel, x, 3, z); put(site, rbox(0.3, 0.1, 1.5, 0.03), mat.graphite, x, 6, z - 0.6);
         const l = new THREE.Mesh(box(0.22, 0.02, 1.2), new THREE.MeshBasicMaterial()); l.position.set(x, 5.94, z - 0.65); site.add(l); lamps.push(l);
       }
@@ -270,7 +344,7 @@
     });
 
     // ---------- 로봇 ----------
-    let pairs = [], robotRoot = null, straps = null, beacon = null, arrows = [];
+    let pairs = [], robotRoot = null, straps = [], beacon = null, arrows = [], rams = [], pole = null;
     const wheelGeo = (() => { // 타이어 단면을 돌려 만든다
       const pts = [[0.125, 0.045], [0.17, 0.052], [0.195, 0.046], [0.207, 0.026], [0.21, 0], [0.207, -0.026], [0.195, -0.046], [0.17, -0.052], [0.125, -0.045]];
       const g = new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(...p)), 48); g.rotateX(Q); return g;
@@ -289,82 +363,101 @@
 
     function legModel(L, cfg, style) {
       const s = L.side, at = style === 'atlas';
-      const yaw = new THREE.Group(), roll = new THREE.Group(), thigh = new THREE.Group(), calf = new THREE.Group();
-      put(yaw, cyl(0.095, 0.13, 36), at ? mat.shell : mat.graphite, 0, 0.07, 0);
-      put(yaw, cyl(0.075, 0.03, 36), at ? mat.graphite : mat.silver, 0, 0.15, 0);
-      if (at) { const o = ring(yaw, 0.096, 0, 0.035, 0, mat.led, 0.005); o.rotation.x = Q; }
-      put(roll, cyl(0.07, 0.19, 30), mat.graphite, 0, 0, 0, 0, 0, Q);
-      const shell = at ? mat.shell : mat.silver;
-      const zo = s * 0.012;
+      const thigh = new THREE.Group(), calf = new THREE.Group(), ankle = new THREE.Group(), fork = new THREE.Group();
+      const shell = at ? mat.shell : mat.silver, zi = -s * 0.04, zo = s * 0.03; // 허벅지는 안쪽, 종아리는 바깥쪽이라 겹쳐 접힌다
+      const l1 = cfg.L1, l2 = cfg.L2;
       if (at) {
-        put(thigh, cyl(0.098, 0.15, 40), mat.shell, 0, 0, zo, Q); put(thigh, cyl(0.07, 0.156, 40), mat.graphite, 0, 0, zo, Q); ring(thigh, 0.084, 0, 0, zo + s * 0.077, mat.led);
-        put(thigh, cap(0.062, cfg.L1 - 0.2), mat.shell, 0, -cfg.L1 / 2, zo); put(thigh, rbox(0.075, cfg.L1 * 0.42, 0.135, 0.03), mat.graphite, 0.012, -cfg.L1 * 0.5, zo);
-        put(thigh, cyl(0.078, 0.13, 40), mat.graphite, 0, -cfg.L1, zo, Q); put(thigh, cyl(0.055, 0.137, 40), mat.shell, 0, -cfg.L1, zo, Q); ring(thigh, 0.064, 0, -cfg.L1, zo + s * 0.066, mat.led, 0.005);
+        put(thigh, cyl(0.088, 0.09, 40), mat.shell, 0, 0, zi, Q); put(thigh, cyl(0.062, 0.1, 40), mat.graphite, 0, 0, zi, Q); ring(thigh, 0.075, 0, 0, zi + s * 0.047, mat.led);
+        put(thigh, rbox(0.1, l1 - 0.1, 0.055, 0.027), mat.shell, 0, -l1 / 2, zi); put(thigh, rbox(0.05, l1 * 0.5, 0.062, 0.02), mat.graphite, 0, -l1 / 2, zi);
+        put(thigh, cyl(0.062, 0.14, 40), mat.graphite, 0, -l1, -s * 0.005, Q); put(thigh, cyl(0.045, 0.148, 40), mat.shell, 0, -l1, -s * 0.005, Q); ring(thigh, 0.052, 0, -l1, s * 0.066, mat.led, 0.004);
+        put(calf, plate([[-0.045, 0.02], [0.045, 0.02], [0.036, -l2 - 0.02], [-0.036, -l2 - 0.02]], 0.05, 0.02), mat.shell, 0, 0, zo);
       } else {
-        put(thigh, cyl(0.1, 0.13, 40), mat.graphite, 0, 0, zo, Q); put(thigh, cyl(0.062, 0.14, 40), mat.orange, 0, 0, zo, Q); put(thigh, cyl(0.045, 0.146, 40), mat.graphite, 0, 0, zo, Q);
-        put(thigh, plate([[-0.085, -0.02], [0.08, -0.02], [0.072, -cfg.L1 * 0.5], [0.05, -cfg.L1 - 0.03], [-0.045, -cfg.L1 - 0.03], [-0.062, -cfg.L1 * 0.55]], 0.095, 0.018), shell, 0, 0, zo);
-        put(thigh, rbox(0.05, cfg.L1 * 0.5, 0.1, 0.012), mat.graphite, 0.004, -cfg.L1 * 0.48, zo);
-        put(thigh, cyl(0.062, 0.11, 32), mat.graphite, 0, -cfg.L1, zo, Q);
+        put(thigh, cyl(0.09, 0.08, 40), mat.graphite, 0, 0, zi, Q); put(thigh, cyl(0.056, 0.09, 40), mat.orange, 0, 0, zi, Q); put(thigh, cyl(0.04, 0.096, 40), mat.graphite, 0, 0, zi, Q);
+        put(thigh, plate([[-0.075, -0.02], [0.07, -0.02], [0.06, -l1 * 0.5], [0.045, -l1 - 0.03], [-0.045, -l1 - 0.03], [-0.055, -l1 * 0.55]], 0.055, 0.016), shell, 0, 0, zi);
+        put(thigh, rbox(0.045, l1 * 0.5, 0.06, 0.01), mat.graphite, 0, -l1 * 0.48, zi); put(thigh, cyl(0.056, 0.13, 32), mat.graphite, 0, -l1, -s * 0.005, Q);
+        put(calf, plate([[-0.045, 0.02], [0.045, 0.02], [0.034, -l2 * 0.5], [0.04, -l2 - 0.02], [-0.04, -l2 - 0.02], [-0.034, -l2 * 0.5]], 0.045, 0.014), mat.orange, 0, 0, zo);
       }
-      // 종아리는 안쪽으로 비켜 바퀴를 한쪽에서 잡는다
-      const zi = -s * 0.088;
-      put(calf, cyl(0.05, 0.13, 30), at ? mat.shell : mat.silver, 0, 0, -s * 0.045, Q);
-      put(calf, plate([[-0.042, 0.02], [0.042, 0.02], [0.034, -cfg.L2 * 0.6], [0.05, -cfg.L2 - 0.03], [-0.05, -cfg.L2 - 0.03], [-0.03, -cfg.L2 * 0.6]], 0.04, 0.012), at ? mat.shell : mat.graphite, 0, 0, zi);
-      put(calf, cyl(0.07, 0.05, 36), mat.graphite, 0, -cfg.L2, zi, Q); if (at) ring(calf, 0.058, 0, -cfg.L2, zi - s * 0.026, mat.led, 0.004);
-      return [[yaw, L.yaw], [roll, L.roll], [thigh, L.thigh], [calf, L.calf], [wheel(s, style), L.wheel]];
+      put(calf, cyl(0.042, 0.1, 30), mat.graphite, 0, -l2, s * 0.012, Q);
+      // 조향 모터와 포크
+      put(ankle, cyl(0.036, 0.075, 28), mat.silver, 0, -0.012, 0); if (at) ring(ankle, 0.037, 0, -0.035, 0, mat.led, 0.004).rotation.x = Q;
+      put(fork, rbox(0.085, 0.03, 0.19, 0.012), at ? mat.shell : mat.graphite, 0, -0.037, 0);
+      for (const e of [-1, 1]) put(fork, plate([[-0.035, -0.03], [0.035, -0.03], [0.024, -FORK - 0.03], [-0.024, -FORK - 0.03]], 0.022, 0.006), at ? mat.shell : mat.graphite, 0, 0, e * 0.082);
+      put(fork, cyl(0.022, 0.2, 20), mat.steel, 0, -FORK, 0, Q);
+      return [[thigh, L.thigh], [calf, L.calf], [ankle, L.ankle], [fork, L.fork], [wheel(s, style), L.wheel]];
     }
 
-    function baseModel(cfg, style) {
-      const g = new THREE.Group(), at = style === 'atlas', X = cfg.hipX, Zh = cfg.hipZ;
-      // 몸통
-      if (at) {
-        put(g, rbox(1.18, 0.2, 0.36, 0.08), mat.shell, 0, 0.03, 0); put(g, rbox(0.62, 0.226, 0.39, 0.03), mat.graphite, 0, 0.03, 0);
-        for (const e of [-1, 1]) { put(g, cyl(0.12, 0.4, 40), mat.shell, e * X, 0.05, 0, Q); for (const s of [-1, 1]) ring(g, 0.095, e * X, 0.05, s * 0.201, mat.led, 0.005); }
-        // 둥근 얼굴
-        put(g, cyl(0.05, 0.12, 20), mat.graphite, 0.84, 0.05, 0, 0, 0, Q); put(g, cyl(0.115, 0.07, 44), mat.shell, 0.92, 0.06, 0, 0, 0, Q); put(g, cyl(0.095, 0.074, 44), mat.glass, 0.922, 0.06, 0, 0, 0, Q);
-        const o = ring(g, 0.082, 0.962, 0.06, 0, mat.led, 0.007); o.rotation.y = Q;
-      } else {
-        put(g, plate([[-0.76, 0.0], [-0.68, -0.09], [0.68, -0.09], [0.86, -0.02], [0.86, 0.07], [0.74, 0.14], [-0.7, 0.14], [-0.76, 0.08]], 0.34, 0.03), mat.graphite);
-        put(g, rbox(1.02, 0.16, 0.37, 0.05), mat.silver, -0.02, 0.03, 0); put(g, rbox(0.5, 0.05, 0.378, 0.015), mat.orange, -0.02, 0.03, 0);
-        put(g, rbox(0.03, 0.075, 0.24, 0.012), mat.glass, 0.885, 0.025, 0); for (const s of [-1, 1]) put(g, cyl(0.026, 0.02, 24), mat.lamp, 0.898, 0.025, s * 0.08, 0, 0, Q);
-        put(g, cyl(0.055, 0.075, 30, 0.045), mat.glass, 0.79, 0.17, 0); put(g, cyl(0.058, 0.016, 30), mat.graphite, 0.79, 0.215, 0);
-      }
-      for (const e of [-1, 1]) put(g, rbox(0.12, 0.09, Zh * 2, 0.03), at ? mat.graphite : mat.graphite, e * X, 0.11, 0);
-      // 들것 받침과 프레임
-      const y = DECK;
-      for (const x of [-0.5, 0, 0.5]) { put(g, rbox(0.09, 0.07, 0.42, 0.02), mat.graphite, x, 0.17, 0); for (const s of [-1, 1]) put(g, cyl(0.02, 0.09, 14), mat.steel, x, 0.2, s * 0.16); }
-      tube(g, [[-0.98, y - 0.085, -0.28], [0.98, y - 0.085, -0.28], [0.98, y - 0.085, 0.28], [-0.98, y - 0.085, 0.28]], 0.017, mat.alu, true);
-      for (const x of [-0.7, -0.25, 0.25, 0.7]) put(g, box(0.05, 0.02, 0.56), mat.alu, x, y - 0.085, 0);
-      // 매트리스 세 조각
-      for (const [x, w] of [[-0.62, 0.7], [0.06, 0.64], [0.68, 0.58]]) { put(g, rbox(w, 0.066, 0.585, 0.03), mat.pad, x, y - 0.034, 0); put(g, rbox(w - 0.02, 0.01, 0.59, 0.004), mat.padDark, x, y - 0.045, 0); }
-      put(g, rbox(0.3, 0.045, 0.36, 0.022), mat.shell, -0.8, y + 0.004, 0).scale.y = 0.35;
-      // 옆 난간
-      for (const s of [-1, 1]) {
-        tube(g, [[-0.7, y - 0.05, s * 0.318], [-0.68, y + 0.11, s * 0.318], [-0.55, y + 0.13, s * 0.318], [0.35, y + 0.13, s * 0.318], [0.48, y + 0.11, s * 0.318], [0.5, y - 0.05, s * 0.318]], 0.012, mat.alu);
-        for (const x of [-0.4, -0.1, 0.2]) put(g, cyl(0.008, 0.18, 10), mat.alu, x, y + 0.04, s * 0.318);
-        put(g, rbox(0.1, 0.16, 0.045, 0.02), mat.orange, -0.8, y + 0.075, s * 0.145); // 머리 고정대
-        const t = label('119', 0.3, 0.12, { fg: '#fff', size: 0.95 }); t.position.set(0.02, 0.03, s * 0.2); if (s < 0) t.rotation.y = Math.PI; g.add(t);
-      }
-      put(g, rbox(0.022, 0.15, 0.56, 0.01), mat.alu, 0.99, y + 0.05, 0); put(g, rbox(0.022, 0.15, 0.56, 0.01), mat.alu, -0.99, y + 0.05, 0);
-      tube(g, [[-0.99, y + 0.02, -0.2], [-1.13, y + 0.06, -0.2], [-1.13, y + 0.06, 0.2], [-0.99, y + 0.02, 0.2]], 0.014, mat.graphite);
-      // 수액 걸이와 경광등
-      tube(g, [[-0.95, y - 0.06, 0.29], [-0.95, y + 0.86, 0.29], [-0.93, y + 0.9, 0.24], [-0.9, y + 0.88, 0.2]], 0.009, mat.steel);
-      put(g, rbox(0.09, 0.15, 0.03, 0.013), new THREE.MeshPhysicalMaterial({ color: '#dff0f2', roughness: 0.15, transparent: true, opacity: 0.72 }), -0.9, y + 0.79, 0.2);
-      tube(g, [[-0.9, y + 0.71, 0.2], [-0.86, y + 0.45, 0.24], [-0.6, y + 0.18, 0.27], [-0.4, y + 0.1, 0.24]], 0.003, mat.shell);
-      beacon = put(g, cyl(0.035, 0.06, 24), new THREE.MeshStandardMaterial({ color: '#d62a12', emissive: '#ff2a08', emissiveIntensity: 1, roughness: 0.3 }), -1.02, y + 0.17, -0.24);
-      put(g, cyl(0.012, 0.14, 12), mat.steel, -1.02, y + 0.08, -0.24);
-      // 안전벨트
-      straps = new THREE.Group(); g.add(straps);
-      const strap = (x, w, h, m) => {
-        const pts = []; for (let i = 0; i <= 18; i++) { const a = Math.PI * i / 18, c = Math.cos(a); pts.push(new THREE.Vector3(x, y - 0.03 + (h + 0.03) * Math.pow(Math.sin(a), 0.42), Math.sign(c) * Math.pow(Math.abs(c), 0.75) * w)); }
-        const v = [], ix = []; pts.forEach((p, i) => { v.push(p.x - 0.027, p.y, p.z, p.x + 0.027, p.y, p.z); if (i) { const k = i * 2; ix.push(k - 2, k - 1, k, k - 1, k + 1, k); } });
-        const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); q.setIndex(ix); q.computeVertexNormals();
-        const o = new THREE.Mesh(q, m); o.castShadow = true; straps.add(o);
-        put(straps, rbox(0.07, 0.018, 0.075, 0.006), mat.graphite, x, y + h + 0.004, 0);
+    // 세 마디 동체. 등과 다리 마디의 원점은 접히는 축이고, 안쪽 도형은 폈을 때의 차체 좌표로 그린다
+    function bodyModel(cfg, style) {
+      const at = style === 'atlas', y = DECK, trim = at ? mat.shell : mat.orange;
+      const mid = new THREE.Group(), backG = new THREE.Group(), footG = new THREE.Group(), back = new THREE.Group(), foot = new THREE.Group();
+      back.position.set(-PIVOT.back[0], -PIVOT.back[1], 0); foot.position.set(-PIVOT.foot[0], -PIVOT.foot[1], 0); backG.add(back); footG.add(foot);
+      // 가운데: 배터리와 네 고관절
+      if (at) { put(mid, rbox(0.6, 0.16, 0.36, 0.06), mat.shell, 0.08, 0.005, 0); put(mid, rbox(0.34, 0.17, 0.375, 0.03), mat.graphite, 0.08, 0.005, 0); }
+      else { put(mid, plate([[-0.23, -0.05], [-0.18, -0.075], [0.35, -0.075], [0.4, -0.03], [0.4, 0.05], [0.36, 0.085], [-0.2, 0.085], [-0.23, 0.05]], 0.35, 0.02), mat.graphite); put(mid, rbox(0.4, 0.11, 0.365, 0.03), mat.silver, 0.07, 0.01, 0); put(mid, rbox(0.4, 0.022, 0.37, 0.008), mat.orange, 0.07, -0.04, 0); }
+      for (const x of [HIP.front, HIP.rear]) { put(mid, cyl(0.05, HIP.z * 2 - 0.1, 28), mat.graphite, x, 0, 0, Q); for (const e of [-1, 1]) put(mid, cyl(0.068, 0.09, 36), trim, x, 0, e * 0.24, Q); }
+      if (at) { put(mid, cyl(0.085, 0.05, 44), mat.shell, 0.455, 0.0, 0, 0, 0, Q); put(mid, cyl(0.07, 0.054, 44), mat.glass, 0.457, 0, 0, 0, 0, Q); ring(mid, 0.06, 0.486, 0, 0, mat.led, 0.006).rotation.y = Q; }
+      else { put(mid, rbox(0.03, 0.06, 0.24, 0.012), mat.glass, 0.41, 0.01, 0); for (const e of [-1, 1]) put(mid, cyl(0.022, 0.02, 24), mat.lamp, 0.423, 0.01, e * 0.08, 0, 0, Q); }
+      for (const e of [-1, 1]) { const t = label('119', 0.26, 0.1, { fg: at ? '#fff' : '#1f1c19', size: 0.95 }); t.position.set(0.08, 0.012, e * 0.19); if (e < 0) t.rotation.y = Math.PI; mid.add(t); }
+      for (const x of [-0.12, 0.28]) for (const e of [-1, 1]) put(mid, rbox(0.05, 0.08, 0.05, 0.01), mat.graphite, x, 0.105, e * 0.15);
+
+      // 마디마다 프레임, 매트리스
+      const pad = (g, x0, x1) => {
+        const w = x1 - x0, x = (x0 + x1) / 2;
+        put(g, rbox(w - 0.012, 0.062, 0.585, 0.028), mat.pad, x, y - 0.033, 0); put(g, rbox(w - 0.03, 0.012, 0.592, 0.005), mat.padDark, x, y - 0.04, 0);
+        for (const e of [-1, 1]) put(g, rbox(w - 0.01, 0.035, 0.03, 0.01), trim, x, y - 0.078, e * 0.292);
+        for (let k = x0 + 0.08; k < x1 - 0.02; k += 0.2) put(g, box(0.04, 0.016, 0.57), mat.alu, k, y - 0.076, 0);
       };
+      pad(mid, -0.215, 0.445); pad(back, -0.98, -0.225); pad(foot, 0.46, 0.985);
+      const shut = (g, x0, x1) => { for (const e of [-1, 1]) put(g, cyl(0.004, x1 - x0, 6), mat.padDark, (x0 + x1) / 2, y - 0.001, e * 0.13, 0, 0, Q); };
+      shut(mid, -0.2, 0.43); shut(back, -0.62, -0.24); shut(foot, 0.48, 0.96);
+      put(back, rbox(0.27, 0.045, 0.36, 0.022), mat.shell, -0.81, y + 0.004, 0).scale.y = 0.35;
+      for (const e of [-1, 1]) put(back, rbox(0.1, 0.15, 0.045, 0.02), mat.orange, -0.8, y + 0.07, e * 0.145); // 머리 고정대
+      // 접히는 축: 가운데 마디에서 올라온 판과 원판
+      for (const [g, P, dx] of [[back, PIVOT.back, -1], [foot, PIVOT.foot, 1]]) for (const e of [-1, 1]) {
+        put(mid, plate([[P[0] - dx * 0.17, y - 0.09], [P[0] + dx * 0.015, y - 0.09], [P[0] + dx * 0.03, P[1]], [P[0] - dx * 0.03, P[1] + 0.025], [P[0] - dx * 0.1, y - 0.03]], 0.014, 0.003), mat.alu, 0, 0, e * 0.316);
+        put(g, plate([[P[0] + dx * 0.2, y - 0.09], [P[0] - dx * 0.0, y - 0.075], [P[0] - dx * 0.028, P[1]], [P[0] + dx * 0.02, P[1] + 0.028], [P[0] + dx * 0.12, y - 0.02]], 0.014, 0.003), trim, 0, 0, e * 0.332);
+        put(mid, cyl(0.032, 0.05, 30), mat.graphite, P[0], P[1], e * 0.326, Q); put(mid, cyl(0.017, 0.056, 20), mat.steel, P[0], P[1], e * 0.326, Q);
+      }
+      // 난간, 머리판, 발판, 손잡이
+      const rail = (g, x0, x1) => { for (const e of [-1, 1]) { tube(g, [[x0, y - 0.05, e * 0.318], [x0 + 0.015, y + 0.11, e * 0.318], [x0 + 0.06, y + 0.13, e * 0.318], [x1 - 0.06, y + 0.13, e * 0.318], [x1 - 0.015, y + 0.11, e * 0.318], [x1, y - 0.05, e * 0.318]], 0.011, mat.graphite); put(g, cyl(0.008, 0.18, 10), mat.graphite, (x0 + x1) / 2, y + 0.04, e * 0.318); } };
+      rail(mid, -0.1, 0.27); rail(back, -0.7, -0.33);
+      put(foot, rbox(0.022, 0.15, 0.56, 0.01), mat.alu, 0.99, y + 0.05, 0); put(back, rbox(0.022, 0.075, 0.56, 0.01), mat.alu, -0.99, y + 0.005, 0);
+      tube(back, [[-0.99, y - 0.01, -0.2], [-1.09, y - 0.03, -0.2], [-1.09, y - 0.03, 0.2], [-0.99, y - 0.01, 0.2]], 0.013, mat.graphite);
+      // 머리 쪽 보조 바퀴: 구급차 바닥에 먼저 얹힌다
+      for (const e of [-1, 1]) { put(back, plate([[-0.99, y - 0.09], [-0.8, y - 0.09], [-0.91, -0.045], [-0.95, -0.045]], 0.02, 0.005), trim, 0, 0, e * 0.19); put(back, cyl(0.06, 0.035, 30), mat.rubber, -0.93, -0.025, e * 0.155, Q); put(back, cyl(0.032, 0.04, 24), mat.red, -0.93, -0.025, e * 0.155, Q); }
+      for (const x of [-0.18, 0.34]) for (const e of [-1, 1]) put(mid, cyl(0.04, 0.03, 24), mat.rubber, x, -0.045, e * 0.11, Q);
+      // 경광등과 늘었다 줄어드는 수액 걸이
+      beacon = put(mid, cyl(0.03, 0.05, 24), new THREE.MeshStandardMaterial({ color: '#d62a12', emissive: '#ff2a08', emissiveIntensity: 1, roughness: 0.3 }), 0.36, y + 0.03, -0.35);
+      put(mid, cyl(0.014, 0.1, 12), mat.steel, 0.36, y - 0.04, -0.35);
+      pole = { rod: put(mid, cyl(0.009, 1, 12).translate(0, 0.5, 0), mat.steel, -0.14, y - 0.06, 0.345), top: new THREE.Group() }; mid.add(pole.top);
+      put(mid, cyl(0.014, 0.34, 14), mat.alu, -0.14, y + 0.1, 0.345);
+      tube(pole.top, [[-0.09, 0.02, 0], [-0.07, 0, 0], [0.07, 0, 0], [0.09, 0.02, 0]], 0.006, mat.steel);
+      put(pole.top, rbox(0.1, 0.17, 0.035, 0.016), M('#dfeef2', 0.15, 0, { transparent: true, opacity: 0.72 }), 0.08, -0.1, 0); put(pole.top, cyl(0.012, 0.05, 12), mat.shell, 0.08, -0.21, 0);
+
+      // 안전벨트
+      straps = [];
       const bm = mat.belt.clone(); bm.side = THREE.DoubleSide;
-      strap(-0.42, 0.29, 0.222, bm); strap(-0.08, 0.29, 0.198, bm); strap(0.67, 0.22, 0.13, bm);
-      return g;
+      const strap = (g, x, w, h) => {
+        const o = new THREE.Group(); g.add(o); straps.push(o);
+        const pts = []; for (let i = 0; i <= 18; i++) { const a = Math.PI * i / 18, c = Math.cos(a); pts.push(new THREE.Vector3(x, y - 0.03 + (h + 0.03) * Math.pow(Math.sin(a), 0.42), Math.sign(c) * Math.pow(Math.abs(c), 0.75) * w)); }
+        const v = [], ix = []; pts.forEach((p, i) => { v.push(p.x - 0.025, p.y, p.z, p.x + 0.025, p.y, p.z); if (i) { const k = i * 2; ix.push(k - 2, k - 1, k, k - 1, k + 1, k); } });
+        const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); q.setIndex(ix); q.computeVertexNormals();
+        const m = new THREE.Mesh(q, bm); m.castShadow = true; o.add(m); put(o, rbox(0.065, 0.018, 0.07, 0.006), mat.graphite, x, y + h + 0.004, 0);
+      };
+      strap(back, -0.42, 0.29, 0.222); strap(mid, -0.06, 0.29, 0.198); strap(foot, 0.67, 0.22, 0.13);
+      { // 어깨끈
+        const o = new THREE.Group(); back.add(o); straps.push(o);
+        for (const e of [-1, 1]) { const b = put(o, rbox(0.2, 0.012, 0.04, 0.005), mat.belt, -0.53, y + 0.212, e * 0.09); b.rotation.y = e * 0.25; }
+      }
+
+      // 마디를 움직이는 실린더. [어느 마디, 자리]를 잇는다
+      rams = [];
+      const ram = (a, b, g, z) => {
+        const o = new THREE.Group(), L = 0.2; put(o, cyl(0.024, L, 20).translate(0, L / 2, 0), mat.graphite); const rod = put(o, cyl(0.012, 1, 14).translate(0, 0.5, 0), mat.steel);
+        const end = put(o, ball(0.02, 14), mat.graphite); robotRoot.add(o); rams.push({ o, rod, end, from: [mid, new THREE.Vector3(a[0], a[1], z)], to: [g, new THREE.Vector3(b[0], b[1], z)] });
+      };
+      for (const e of [-1, 1]) { ram([0.12, 0.05], [-0.42, y - 0.09], back, e * 0.23); ram([0.1, 0.03], [0.6, y - 0.09], foot, e * 0.2); }
+      return [mid, backG, footG];
     }
 
     function patientModel(seg) {
@@ -395,8 +488,9 @@
     function rebuild() {
       if (robotRoot) { scene.remove(robotRoot); robotRoot.traverse((o) => o.geometry && o.geometry !== wheelGeo && o.geometry.dispose()); }
       robotRoot = new THREE.Group(); scene.add(robotRoot); pairs = []; headlights.length = 0;
-      const R = sim.robot, style = sim.settings.robot, base = baseModel(R.cfg, style);
-      const spot = new THREE.SpotLight('#fff3d6', night ? 34 : 0, 30, 0.7, 1, 1.5); spot.position.set(0.95, 0.05, 0); spot.target.position.set(5, -0.9, 0); base.add(spot, spot.target); headlights.push(spot);
+      const R = sim.robot, style = sim.settings.robot, [base, back, foot] = bodyModel(R.cfg, style);
+      const spot = new THREE.SpotLight('#fff3d6', night ? 34 : 0, 30, 0.7, 1, 1.5); spot.position.set(0.46, 0.0, 0); spot.target.position.set(5, -0.9, 0); base.add(spot, spot.target); headlights.push(spot);
+      pairs.push([back, R.back], [foot, R.foot]);
       pairs.push([base, R.base]);
       for (const L of R.legs) pairs.push(...legModel(L, R.cfg, style));
       for (const s of sim.patient.list) pairs.push([patientModel(s), s.body]);
@@ -409,11 +503,18 @@
     const cam = { mode: 'chase', yaw: 0, pitch: 0.3, dist: 4.6, heading: 0, look: new THREE.Vector3(), eye: new THREE.Vector3(), init: false, hold: 0 };
     const presets = { chase: [2.55, 0.32, 4.8], side: [Q, 0.14, 4.2], top: [Math.PI, 1.35, 6.5], free: [0.9, 0.3, 4.6] };
     function setCamera(mode) {
-      cam.mode = mode;
+      cam.mode = mode; ease = null;
       if (presets[mode]) { [cam.yaw, cam.pitch, cam.dist] = presets[mode]; if (mode === 'free') cam.yaw += sim.state.yaw; }
     }
+    // 싣고 내릴 때는 차 뒤쪽 옆에서 본다
+    let ease = null;
+    function focus(on) {
+      if (cam.mode === 'patient') return;
+      const to = on ? [0.4, 0.2, 5.4] : presets[cam.mode === 'free' ? 'chase' : cam.mode];
+      if (on || cam.mode !== 'free') ease = { to, t: 0 };
+    }
     const pointers = new Map(); let pinch = 0;
-    canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; });
+    canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); ease = null; pointers.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; });
     const drop = (e) => { pointers.delete(e.pointerId); pinch = 0; };
     canvas.addEventListener('pointerup', drop); canvas.addEventListener('pointercancel', drop);
     canvas.addEventListener('pointermove', (e) => {
@@ -434,6 +535,10 @@
         camera.position.copy(v1.set(-0.02, 0.3, 0).applyQuaternion(r).add(v2.set(t.x, t.y, t.z)));
         up.set(0, 1, 0).applyQuaternion(r); camera.up.copy(up);
         v1.set(3, -0.35, 0).applyQuaternion(r).add(camera.position); camera.lookAt(v1); camera.up.set(0, 1, 0); cam.init = false; return;
+      }
+      if (ease) {
+        const f = 1 - Math.exp(-dt * 2.2); ease.t += dt; cam.yaw = Math.atan2(Math.sin(cam.yaw), Math.cos(cam.yaw));
+        cam.yaw += (ease.to[0] - cam.yaw) * f; cam.pitch += (ease.to[1] - cam.pitch) * f; cam.dist += (ease.to[2] - cam.dist) * f; if (ease.t > 3) ease = null;
       }
       let d = sim.state.yaw - cam.heading; d = Math.atan2(Math.sin(d), Math.cos(d));
       const k = cam.init ? 1 - Math.exp(-dt * 2.6) : 1;
@@ -460,7 +565,13 @@
     function render(dt, { arrows: showArrows }) {
       resize();
       pairs.forEach(sync); propMeshes.forEach(sync);
-      straps.visible = sim.settings.strapped && !sim.state.patientOff;
+      for (const o of straps) o.visible = sim.settings.strapped && !sim.state.patientOff;
+      for (const { o, rod, end, from, to } of rams) {
+        from[0].updateMatrix(); to[0].parent.updateMatrix(); to[0].updateMatrix();
+        v1.copy(from[1]).applyMatrix4(from[0].matrix); v2.copy(to[1]).applyMatrix4(to[0].matrix).applyMatrix4(to[0].parent.matrix).sub(v1);
+        const l = v2.length(); o.position.copy(v1); o.quaternion.setFromUnitVectors(up.set(0, 1, 0), v2.divideScalar(l)); rod.scale.y = l; end.position.y = l;
+      }
+      const tall = 0.24 + 0.64 * Math.min(1, Math.max(0, (sim.state.H + 0.05) / 0.2)); pole.rod.scale.y = tall; pole.top.position.set(-0.14, DECK - 0.06 + tall, 0.345);
       beacon.material.emissiveIntensity = 0.4 + 2.6 * Math.pow(Math.max(0, Math.sin(sim.state.t * 7)), 6);
       sim.robot.legs.forEach((L, i) => {
         const a = arrows[i]; a.visible = showArrows && L.load > 20; if (!a.visible) return;
@@ -476,6 +587,6 @@
     }
 
     rebuild(); setNight(false); setCamera('chase');
-    return { render, rebuild, setNight, setCamera, zoom, cam, renderer, setPad: (b, r) => { padBottom = b; padRight = r; }, get night() { return night; } };
+    return { render, rebuild, setNight, setCamera, focus, zoom, cam, renderer, setPad: (b, r) => { padBottom = b; padRight = r; }, get night() { return night; } };
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

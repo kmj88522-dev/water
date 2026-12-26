@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>들것 이송 로봇</title>
-<meta name="claude:search" content="네 다리에 바퀴가 달린 로봇이 환자를 들것에 눕혀 태우고 훈련 코스를 달리는 3D 물리 시뮬레이터. 자율주행을 보거나 키보드와 조이스틱으로 직접 몰면서 방지턱, 언덕, 자갈밭, 계단을 지난다. 유니트리형과 아틀라스형 로봇, 환자 체중, 서스펜션, 노면을 바꾸고 환자가 느끼는 진동을 잰다. Wheeled quadruped stretcher robot driving simulator.">
+<meta name="claude:search" content="네 다리에 바퀴가 달린 로봇이 환자를 태우고 훈련 코스를 달리는 3D 물리 시뮬레이터. 동체가 세 마디로 접혀 들것, 의자, 바닥에 붙는 저상 자세로 바뀌고 다리를 차례로 접어 구급차에 스스로 실린다. 자율주행을 보거나 키보드와 조이스틱으로 직접 몰면서 방지턱, 언덕, 자갈밭, 계단, 승강기, 낮은 틈을 지난다. 유니트리형과 아틀라스형 로봇, 환자 체중, 서스펜션, 노면을 바꾸고 환자가 느끼는 진동을 잰다. Wheeled quadruped stretcher robot driving simulator with chair mode, low mode and ambulance self-loading.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -30,7 +30,7 @@
   <table id="records" hidden><thead><tr><th>구성</th><th>시간</th><th>평균 진동</th><th>최대 기울기</th></tr></thead><tbody></tbody></table>
   <h2>조작</h2>
   <dl id="keys"></dl>
-  <p class="note">로봇은 두 회사의 공개된 형태를 참고해 새로 만든 모형이며 실제 제원과 다릅니다. 진동 등급은 ISO 2631-1의 승차감 구간을 따르되 주파수 가중을 하지 않은 근사값이라 의료 판단에 쓸 수 없습니다.</p>
+  <p class="note">로봇은 두 회사의 공개된 형태를 참고해 새로 만든 모형이며 실제 제원과 다릅니다. 구급차 바닥 높이 68 cm와 실내 치수는 가정한 값입니다. 진동 등급은 ISO 2631-1의 승차감 구간을 따르되 주파수 가중을 하지 않은 근사값이라 의료 판단에 쓸 수 없습니다.</p>
 </aside>
 
 <div id="toast" class="card" role="status" hidden></div>
@@ -38,6 +38,11 @@
 
 <footer>
   <nav id="stations" aria-label="구간 바로가기"></nav>
+  <div class="card pose">
+    <div id="forms" role="group" aria-label="자세"></div>
+    <button id="load">구급차에 싣기</button>
+    <span id="size"></span>
+  </div>
   <div class="card dock">
     <button id="auto" class="main" aria-pressed="false">자율주행</button>
     <div class="num"><b id="speed">0.0</b><span>km/h</span></div>

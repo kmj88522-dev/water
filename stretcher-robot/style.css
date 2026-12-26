@@ -53,6 +53,10 @@ footer>*{pointer-events:auto}
 #stations{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;max-width:100%;width:fit-content;padding:3px;margin:-3px}
 #stations button{flex:none;background:var(--bg);box-shadow:0 1px 3px #0003;font-size:15px;padding:0 13px}
 #stations button[aria-current=true]{background:var(--ink);color:var(--bg)}
+.pose{display:flex;align-items:center;gap:6px;padding:6px;width:fit-content;max-width:100%}
+#forms{display:flex;gap:4px;background:var(--field);border-radius:8px}
+button:disabled{opacity:.45;cursor:default}
+#size{padding:0 10px 0 6px;font-size:15px;color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}
 .dock{display:grid;grid-template-columns:auto auto auto auto 132px minmax(120px,1fr);align-items:center;gap:8px 24px;padding:10px 18px 10px 10px;max-width:1080px}
 .main{background:var(--hotbg);color:#fff;font-weight:600;min-height:62px;padding:0 20px}
 .main:hover{background:#a92a0b}
@@ -71,7 +75,7 @@ footer>*{pointer-events:auto}
 #toast{position:fixed;left:50%;top:88px;transform:translateX(-50%);padding:14px 18px;max-width:min(440px,calc(100vw - 24px));width:max-content}
 #toast h2{margin:0 0 4px;font-size:18px}#toast p{margin:0}
 #toast .acts{margin-top:12px;grid-template-columns:auto auto;justify-content:start}#toast .acts :last-child{grid-column:auto}
-#stick{display:none;position:fixed;left:20px;bottom:190px;width:128px;height:128px;border-radius:50%;background:#1f1c1955;border:2px solid #fff9;touch-action:none}
+#stick{display:none;position:fixed;left:20px;bottom:250px;width:128px;height:128px;border-radius:50%;background:#1f1c1955;border:2px solid #fff9;touch-action:none}
 #stick i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:#fffdf9;box-shadow:0 2px 8px #0005}
 @media(pointer:coarse){#stick{display:block}}
 #boot{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;background:var(--bg);text-align:center;padding:20px}
@@ -86,6 +90,7 @@ header{flex-direction:column;align-items:stretch;gap:8px}.title{align-self:flex-
 .tools button{padding:0 10px}.tools .pick{flex:1}.tools select{width:100%;padding:0 6px}
 #panel{top:auto;left:12px;width:auto;height:58%}
 .dock,body.panel .dock{grid-template-columns:1fr 1.7fr 1fr;padding:10px 12px}.main{grid-column:1/-1;min-height:46px}.num b{font-size:25px}.num span{font-size:13px}.feel{min-width:0}.feel em{font-size:14px}.feel{column-gap:6px}
-#stick{bottom:292px;width:112px;height:112px}
+#size{display:none}.pose{width:100%}.pose button{padding:0 11px}#load{flex:1}
+#stick{bottom:352px;width:112px;height:112px}
 }
 @media(max-height:560px){#chart{display:none}.main{min-height:44px}}
